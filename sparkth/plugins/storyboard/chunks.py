@@ -7,14 +7,18 @@ top-level element that holds it and runs up to the next start, across documents.
 # This file was generated with LLM assistance.
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
+from sparkth.lib.log import get_logger
 from sparkth.plugins.storyboard.enums import ChunkKind
-from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings
+from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, ElementReference
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.references import get_elements_by_id, get_normalised_text, get_reference_text
 from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.types import ChunkRanges
+
+logger = get_logger(__name__)
 
 # The key of the shared parts among the parts the storyboards are cut into; the chunks use their own positions.
 _SHARED = -1
@@ -206,9 +210,6 @@ def create_plan_outline(plan: CoursePlan, author_time_zone: str | None) -> Cours
 
     Returns:
         The outline, with the plan's writer, identity, storyboard revisions and flags.
-
-    Raises:
-        ValidationError: A flag of the plan names a node, which the outline does not have yet.
     """
     return CourseOutline(
         writer=plan.writer,
@@ -221,19 +222,49 @@ def create_plan_outline(plan: CoursePlan, author_time_zone: str | None) -> Cours
     )
 
 
-def get_settings_errors(outline: CourseOutline, settings: CourseSettingsOutline) -> list[str]:
+def _is_same_title(
+    first: ElementReference, second: ElementReference, elements: Mapping[str, StoryboardElement]
+) -> bool:
+    """Check whether two references name the same text, whether as a whole element or as an excerpt.
+
+    Args:
+        first: The first reference.
+        second: The second reference.
+        elements: The elements by id.
+
+    Returns:
+        True when the references are equal, or the texts they name are equal apart from whitespace; False when they
+        differ or one of them names no text in the elements.
+    """
+    if first == second:
+        return True
+    try:
+        first_text = get_normalised_text(get_reference_text(first, elements))
+        second_text = get_normalised_text(get_reference_text(second, elements))
+    except ValueError as err:
+        logger.warning("Course settings check: a title reference cannot be read to compare the titles: %s", err)
+        return False
+    return first_text == second_text
+
+
+def get_settings_errors(
+    outline: CourseOutline, settings: CourseSettingsOutline, storyboards: Sequence[Storyboard]
+) -> list[str]:
     """Get what is wrong with the course settings against the outline the course was created from.
 
     Args:
         outline: The outline composed so far, whose title the course was created with.
         settings: The outline of the course settings chunk.
+        storyboards: The storyboards the course settings were written from, in attachment order.
 
     Returns:
-        The errors; empty when the settings keep the outline's course title.
+        The errors; empty when the settings title names the same text as the outline's course title.
     """
-    if settings.settings.title == outline.settings.title:
+    title = outline.settings.title
+    if _is_same_title(settings.settings.title, title, get_elements_by_id(storyboards)):
         return []
-    return [f"Keep the course title at element {outline.settings.title.element_id}: the course was created with it."]
+    kept = f"the excerpt {title.excerpt!r} of" if title.excerpt else "the whole of"
+    return [f"Keep the course title as {kept} element {title.element_id}: the course was created with it."]
 
 
 def create_outline_with_settings(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:
@@ -247,7 +278,7 @@ def create_outline_with_settings(outline: CourseOutline, settings: CourseSetting
         The outline, with the settings and grading of the chunk and its instructions and flags after the existing ones.
 
     Raises:
-        ValidationError: The composed outline is invalid, such as a flag naming a node it does not have.
+        ValidationError: The composed outline is invalid.
     """
     return CourseOutline.model_validate(
         {
@@ -296,7 +327,7 @@ def create_settings_check_outline(outline: CourseOutline, settings: CourseSettin
         only the chunk's flags.
 
     Raises:
-        ValidationError: The outline is invalid, such as a flag naming a node it does not have.
+        ValidationError: The outline is invalid.
     """
     return CourseOutline.model_validate(
         {

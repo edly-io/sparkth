@@ -60,15 +60,15 @@ def _create_module_outline(**changes: Any) -> ModuleOutline:
     return ModuleOutline.model_validate({"section": create_outline_data()["sections"][0], **changes})
 
 
-def _create_second_module_outline() -> ModuleOutline:
-    """Create a module outline whose section and every node under it has a key of its own."""
+def _create_second_module_outline(**changes: Any) -> ModuleOutline:
+    """Create a module outline whose section and every node under it has a key of its own, with fields replaced."""
     data = create_outline_data()
     section = data["sections"][0]
     section["key"] = "section-2"
     section["subsections"][0]["key"] = "subsection-2"
     section["subsections"][0]["units"][0]["key"] = "unit-2"
     section["subsections"][0]["units"][0]["components"][0]["key"] = "text-2"
-    return ModuleOutline.model_validate({"section": section})
+    return ModuleOutline.model_validate({"section": section, **changes})
 
 
 def _create_settings_outline(**changes: Any) -> CourseSettingsOutline:
@@ -232,13 +232,52 @@ def test_the_plan_outline_holds_the_plan_and_no_section() -> None:
 
 
 def test_the_settings_keep_the_title_the_course_was_created_with() -> None:
+    storyboards = [create_storyboard()]
     outline = create_plan_outline(create_plan(), None)
     changed = CourseSettingsOutline(settings=CourseSettings(title=create_reference("12.2")))
 
-    assert get_settings_errors(outline, changed) == [
-        "Keep the course title at element 12.1: the course was created with it."
+    assert get_settings_errors(outline, changed, storyboards) == [
+        "Keep the course title as the whole of element 12.1: the course was created with it."
     ]
-    assert get_settings_errors(outline, _create_settings_outline()) == []
+    assert get_settings_errors(outline, _create_settings_outline(), storyboards) == []
+
+
+def test_a_whole_element_and_an_excerpt_with_the_same_text_are_the_same_title() -> None:
+    storyboards = [create_storyboard()]
+    whole = create_plan_outline(create_plan(), None)
+    excerpt = create_plan_outline(_create_plan_of(title={"element_id": "12.1", "excerpt": "Plants"}), None)
+    settings_with_whole = _create_settings_outline()
+    settings_with_excerpt = _create_settings_outline(settings={"title": {"element_id": "12.1", "excerpt": "Plants"}})
+
+    assert get_settings_errors(whole, settings_with_excerpt, storyboards) == []
+    assert get_settings_errors(excerpt, settings_with_whole, storyboards) == []
+
+
+def test_two_excerpts_that_differ_only_in_whitespace_are_the_same_title() -> None:
+    storyboards = [create_storyboard()]
+    outline = create_plan_outline(_create_plan_of(title={"element_id": "12.6", "excerpt": "Week 1 starts"}), None)
+    settings = _create_settings_outline(settings={"title": {"element_id": "12.6", "excerpt": "Week  1\nstarts"}})
+
+    assert get_settings_errors(outline, settings, storyboards) == []
+
+
+def test_an_excerpt_of_the_same_element_with_other_text_is_another_title() -> None:
+    storyboards = [create_storyboard()]
+    outline = create_plan_outline(_create_plan_of(title={"element_id": "12.6", "excerpt": "Week 1 starts"}), None)
+    settings = _create_settings_outline(settings={"title": {"element_id": "12.6", "excerpt": "1 March 2026"}})
+
+    assert get_settings_errors(outline, settings, storyboards) == [
+        "Keep the course title as the excerpt 'Week 1 starts' of element 12.6: the course was created with it."
+    ]
+
+
+def test_a_settings_title_that_is_not_in_the_storyboards_is_another_title() -> None:
+    outline = create_plan_outline(create_plan(), None)
+    settings = _create_settings_outline(settings={"title": create_reference_data("12.99")})
+
+    assert get_settings_errors(outline, settings, [create_storyboard()]) == [
+        "Keep the course title as the whole of element 12.1: the course was created with it."
+    ]
 
 
 def test_settings_replace_the_plan_settings_and_add_their_own_instructions_and_flags() -> None:
@@ -338,3 +377,58 @@ def test_a_module_check_outline_holds_the_settings_and_only_that_module() -> Non
     assert check.instructions == [instruction]
     assert check.flags == [own_flag]
     assert [section.key for section in with_first.sections] == ["section-1"]
+
+
+@pytest.mark.parametrize("node_field", ["node_key", "kept_node_key"])
+def test_a_plan_flag_that_names_a_node_is_refused_with_what_to_change(node_field: str) -> None:
+    flag = {"kind": FlagKind.MISSING, "message": "No date.", node_field: "text-1"}
+
+    with pytest.raises(ValidationError) as raised:
+        _create_plan_of(flags=[flag])
+
+    assert "A plan flag names no node: leave node_key and kept_node_key out." in str(raised.value)
+
+
+@pytest.mark.parametrize("node_field", ["node_key", "kept_node_key"])
+def test_a_course_settings_flag_that_names_a_node_is_refused_with_what_to_change(node_field: str) -> None:
+    flag = {"kind": FlagKind.MISSING, "message": "No date.", node_field: "text-1"}
+
+    with pytest.raises(ValidationError) as raised:
+        _create_settings_outline(flags=[flag])
+
+    assert "A course settings flag names no node: leave node_key and kept_node_key out." in str(raised.value)
+
+
+@pytest.mark.parametrize("field", ["modules", "shared_parts"])
+def test_a_plan_start_with_no_element_id_is_refused(field: str) -> None:
+    with pytest.raises(ValidationError) as raised:
+        _create_plan_of(**{field: ["12.3", ""]})
+
+    assert f"{field}.1" in str(raised.value)
+    assert "at least 1 character" in str(raised.value)
+
+
+def test_composing_keeps_every_parts_instructions_and_flags_in_order() -> None:
+    plan_flag = StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")
+    settings_flag = StoryboardFlag(kind=FlagKind.AMBIGUOUS, message="Effort?")
+    first_flag = StoryboardFlag(kind=FlagKind.MISSING, message="No module 1 date.")
+    second_flag = StoryboardFlag(kind=FlagKind.AMBIGUOUS, message="Module 2 length?")
+    settings_instruction = Instruction(element_id="12.5", instructs="Read the settings.")
+    first_instruction = Instruction(element_id="12.6", instructs="Date module 1.")
+    second_instruction = Instruction(element_id="12.4", instructs="Name module 2.")
+    plan = _create_plan_of(flags=[plan_flag.model_dump()])
+    settings = _create_settings_outline(
+        instructions=[settings_instruction.model_dump()], flags=[settings_flag.model_dump()]
+    )
+    first = _create_module_outline(instructions=[first_instruction.model_dump()], flags=[first_flag.model_dump()])
+    second = _create_second_module_outline(
+        instructions=[second_instruction.model_dump()], flags=[second_flag.model_dump()]
+    )
+
+    composed = create_outline_with_settings(create_plan_outline(plan, None), settings)
+    composed = create_outline_with_module(composed, first)
+    composed = create_outline_with_module(composed, second)
+
+    assert composed.instructions == [settings_instruction, first_instruction, second_instruction]
+    assert composed.flags == [plan_flag, settings_flag, first_flag, second_flag]
+    assert composed.sections == [first.section, second.section]

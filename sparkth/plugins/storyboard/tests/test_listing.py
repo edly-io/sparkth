@@ -3,7 +3,7 @@
 # This file was generated with LLM assistance.
 
 from sparkth.plugins.storyboard.enums import ElementKind
-from sparkth.plugins.storyboard.lib.types import TextRun
+from sparkth.plugins.storyboard.lib.types import Storyboard, TextRun
 from sparkth.plugins.storyboard.listing import get_course_map_lines, get_module_list_lines
 from sparkth.plugins.storyboard.tests.helpers import create_cell, create_element, create_merged_table, create_storyboard
 from sparkth.plugins.storyboard.types import ChunkRanges
@@ -30,12 +30,12 @@ def test_the_course_map_lists_headings_and_tables_and_no_paragraph() -> None:
         "[12.2] heading 1: Week 1",
         "[12.3] heading 2: Leaves",
         "[12.4] heading 3: Light",
-        "[12.7] table, first cell: Screen 1 Intro",
+        "[12.7] table: Screen 1 Intro Inner",
         "[12.8.h] heading 2: Screen 1",
     ]
 
 
-def test_the_course_map_shows_a_heading_as_written_and_cuts_a_table_cell_text_at_80_characters() -> None:
+def test_the_course_map_shows_a_heading_as_written_and_cuts_a_table_text_at_80_characters() -> None:
     long_text = "word " * 30
     runs = (TextRun("Use "), TextRun("bold", bold=True))
     heading = create_element("12.7", kind=ElementKind.HEADING, runs=runs, level=1)
@@ -44,8 +44,58 @@ def test_the_course_map_shows_a_heading_as_written_and_cuts_a_table_cell_text_at
     lines = get_course_map_lines([create_storyboard(heading, table)])
 
     assert "[12.7] heading 1: Use **bold**" in lines
-    assert f"[12.8] table, first cell: {long_text[:80]}" in lines
+    assert f"[12.8] table: {long_text[:79]}" in lines
     assert long_text[:81] not in lines[-1]
+
+
+def test_the_course_map_tells_tables_with_the_same_first_cell_apart_by_their_whole_text() -> None:
+    first = create_element(
+        "12.7",
+        kind=ElementKind.TABLE,
+        children=(create_cell("12.8", 0, 0, "Screen  ID"), create_cell("12.9", 0, 1, "M1-L1-S1")),
+    )
+    second = create_element(
+        "12.10",
+        kind=ElementKind.TABLE,
+        children=(create_cell("12.11", 0, 0, "Screen ID"), create_cell("12.12", 0, 1, "M2-L1-S1")),
+    )
+
+    lines = get_course_map_lines([create_storyboard(first, second)])
+
+    assert "[12.7] table: Screen ID M1-L1-S1" in lines
+    assert "[12.10] table: Screen ID M2-L1-S1" in lines
+
+
+def test_the_course_map_lists_a_table_with_no_cell() -> None:
+    lines = get_course_map_lines([create_storyboard(create_element("12.7", kind=ElementKind.TABLE))])
+
+    assert "[12.7] table:" in lines
+
+
+def test_the_course_map_lists_the_first_element_of_a_document_with_no_heading() -> None:
+    elements = (
+        create_element("14.1", "Module 1: Plants " + "x" * 100),
+        create_element("14.2", "Plants make glucose."),
+    )
+
+    lines = get_course_map_lines([Storyboard(14, "Unit plan", "rev-1", elements)])
+
+    assert lines == ['Document 14 "Unit plan" (revision rev-1)', f"[14.1] paragraph: Module 1: Plants {'x' * 63}"]
+
+
+def test_the_course_map_lists_the_first_element_once_when_it_is_a_heading_or_a_table() -> None:
+    table = create_element("14.1", kind=ElementKind.TABLE, children=(create_cell("14.2", 0, 0, "Screen ID"),))
+    tabled = Storyboard(14, "Unit plan", "rev-1", (table,))
+    headed = Storyboard(15, "Unit plan", "rev-1", (create_element("15.1", "Week 1", ElementKind.HEADING, level=1),))
+
+    lines = get_course_map_lines([tabled, headed])
+
+    assert lines == [
+        'Document 14 "Unit plan" (revision rev-1)',
+        "[14.1] table: Screen ID",
+        'Document 15 "Unit plan" (revision rev-1)',
+        "[15.1] heading 1: Week 1",
+    ]
 
 
 def test_the_course_map_heads_each_storyboard_with_its_own_line() -> None:

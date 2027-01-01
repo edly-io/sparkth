@@ -1,8 +1,9 @@
 """Pydantic models of the storyboard plugin's routes and tools."""
 
-from typing import Annotated
+from collections.abc import Sequence
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -132,6 +133,24 @@ class CourseChunk(BaseModel):
     critical_flags: list[StoryboardFlag] = []
 
 
+# The id of a storyboard element, which is never blank.
+_ElementId = Annotated[str, StringConstraints(min_length=1)]
+
+
+def _check_flags_name_no_node(flags: Sequence[StoryboardFlag], owner: str) -> None:
+    """Check that no flag names a node key, because the outline the flags join has no such node yet.
+
+    Args:
+        flags: The flags to check.
+        owner: What the flags belong to, as the error names it, such as `A plan`.
+
+    Raises:
+        ValueError: A flag has a node key or a kept node key.
+    """
+    if any(flag.node_key is not None or flag.kept_node_key is not None for flag in flags):
+        raise ValueError(f"{owner} flag names no node: leave node_key and kept_node_key out.")
+
+
 class CoursePlan(BaseModel):
     """What the author approves before the course is built: its title, its modules and its shared parts.
 
@@ -155,23 +174,39 @@ class CoursePlan(BaseModel):
         description="The revision of each storyboard read, in the order the storyboards were attached."
     )
     title: ElementReference = Field(description="The element holding the course title.")
-    modules: list[str] = Field(
+    modules: list[_ElementId] = Field(
         min_length=1,
         description=(
-            "The id of the first element of each module, in storyboard order. Each module becomes one section."
+            "The id of the first element of each module, in storyboard order. Each module becomes one section. "
+            "A module runs from its first element up to the next module or shared part start, across documents."
         ),
     )
-    shared_parts: list[str] = Field(
+    shared_parts: list[_ElementId] = Field(
         default=[],
         description=(
             "The id of the first element of each shared part, such as an answer key or a grading table that "
-            "several modules cite. It is listed with every module and never placed."
+            "several modules cite. It is listed with every module and never placed. A shared part runs from its "
+            "first element up to the next module or shared part start, across documents: it also takes every "
+            "element after it up to that start."
         ),
     )
     flags: list[StoryboardFlag] = Field(
         default=[],
         description="What needs the author's attention. A plan has no nodes yet, so no flag names a node key.",
     )
+
+    @model_validator(mode="after")
+    def _check_plan_flags(self) -> Self:
+        """Check that no flag of the plan names a node key.
+
+        Returns:
+            The plan, unchanged.
+
+        Raises:
+            ValueError: A flag has a node key or a kept node key.
+        """
+        _check_flags_name_no_node(self.flags, "A plan")
+        return self
 
 
 class CourseSettingsOutline(BaseModel):
@@ -194,6 +229,19 @@ class CourseSettingsOutline(BaseModel):
     flags: list[StoryboardFlag] = Field(
         default=[], description="What needs the author's attention. A flag names no node key: no module is built yet."
     )
+
+    @model_validator(mode="after")
+    def _check_settings_flags(self) -> Self:
+        """Check that no flag of the course settings names a node key.
+
+        Returns:
+            The course settings outline, unchanged.
+
+        Raises:
+            ValueError: A flag has a node key or a kept node key.
+        """
+        _check_flags_name_no_node(self.flags, "A course settings")
+        return self
 
 
 class ModuleOutline(BaseModel):

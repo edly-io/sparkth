@@ -143,6 +143,21 @@ def get_document_listing(storyboard: Storyboard) -> list[str]:
     return [_get_document_header(storyboard), *get_element_listing_lines(storyboard.elements)]
 
 
+def _get_course_map_line(element: StoryboardElement) -> str:
+    """Get the line of the course map that shows one element.
+
+    Args:
+        element: The element.
+
+    Returns:
+        A heading as its listing line, which is not cut; any other element as `[<id>] <kind>: <the start of its text>`.
+    """
+    if element.kind == ElementKind.HEADING:
+        return _get_listing_line(element)
+    kind = element.kind.value.replace("_", " ")
+    return f"[{element.id}] {kind}: {_get_short_text(element)}".rstrip()
+
+
 def _get_course_map_lines(storyboard: Storyboard) -> list[str]:
     """Get the lines of one storyboard's part of the course map, after its header.
 
@@ -150,16 +165,18 @@ def _get_course_map_lines(storyboard: Storyboard) -> list[str]:
         storyboard: The storyboard as it was read.
 
     Returns:
-        A line for each heading at any depth and for each top-level table, in reading order.
+        A line for the first element of the storyboard, for each heading at any depth and for each top-level table, in
+        reading order.
     """
     top_level_ids = {element.id for element in storyboard.elements}
-    lines: list[str] = []
-    for element in storyboard.all_elements:
-        if element.kind == ElementKind.HEADING:
-            lines.append(_get_listing_line(element))
-        elif element.kind == ElementKind.TABLE and element.id in top_level_ids:
-            lines.append(f"{_get_listing_line(element)}, first cell: {_get_short_text(element.children[0])}")
-    return lines
+    first_id = storyboard.elements[0].id if storyboard.elements else None
+    return [
+        _get_course_map_line(element)
+        for element in storyboard.all_elements
+        if element.id == first_id
+        or element.kind == ElementKind.HEADING
+        or (element.kind == ElementKind.TABLE and element.id in top_level_ids)
+    ]
 
 
 def get_course_map_lines(storyboards: Sequence[Storyboard]) -> list[str]:
@@ -169,8 +186,8 @@ def get_course_map_lines(storyboards: Sequence[Storyboard]) -> list[str]:
         storyboards: The storyboards as they were read, in attachment order.
 
     Returns:
-        For each storyboard its header line, then a line for each heading at any depth, without its children, and for
-        each top-level table with the start of its first cell.
+        For each storyboard its header line, then a line for its first element, for each heading at any depth, without
+        its children, and for each top-level table with the start of its whole text.
     """
     return [
         line
