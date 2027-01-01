@@ -29,11 +29,19 @@ class Tool:
 
     ``approval_required`` marks a tool whose calls should wait for a person's approval. The MCP server
     runs a marked tool like any other.
+
+    ``status`` is what the author reads while the tool runs in a Compose agent, ``status_after`` what the author
+    reads once it has run, and ``status_after_failure`` what the author reads once a call has failed or was
+    rejected. Each is marked for translation. A tool's missing status leaves the author's status as it is,
+    or returns it to the agent's after the tool. The MCP server ignores them.
     """
 
     handler: Callable[..., Any]
     category: str | None = None
     approval_required: bool = False
+    status: str | None = None
+    status_after: str | None = None
+    status_after_failure: str | None = None
 
     def __post_init__(self) -> None:
         self.handler = audited_tool(self.handler)

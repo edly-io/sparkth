@@ -46,6 +46,9 @@ from sparkth.plugins.compose.constants import (
     MAX_STRUCTURED_REPLY_ATTEMPTS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
+    STATUS_AFTER_FAILURE_METADATA_KEY,
+    STATUS_AFTER_METADATA_KEY,
+    STATUS_METADATA_KEY,
     STOPPED_EARLY_NOTICE,
     TOOL_FAILED_UNEXPECTEDLY,
     TOOL_FAILURE_METADATA_KEY,
@@ -207,6 +210,53 @@ async def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tu
     return rejection, ToolFailureKind.VALIDATION
 
 
+def _create_tool_start_event(request: ToolCallRequest, go: asyncio.Event) -> dict[str, Any]:
+    """Create the event that reports a call starting.
+
+    Args:
+        request: The call.
+        go: Set by the reader of the stream when the call may run.
+
+    Returns:
+        The event. A tool with a status gives it, with the attempt: how many times the agent has called the tool,
+        a call whose arguments were rejected included.
+    """
+    name = request.tool_call["name"]
+    event: dict[str, Any] = {"type": TurnEventType.TOOL_START, "name": name, "go": go}
+    status = (request.tool.metadata or {}).get(STATUS_METADATA_KEY) if request.tool is not None else None
+    if status:
+        earlier = sum(
+            1 for message in request.state["messages"] if isinstance(message, ToolMessage) and message.name == name
+        )
+        event |= {"status": status, "attempt": earlier + 1}
+    return event
+
+
+def _create_tool_end_event(request: ToolCallRequest, failure: ToolFailureKind | None, output: str) -> dict[str, Any]:
+    """Create the event that reports a call ending.
+
+    Args:
+        request: The call.
+        failure: How the call failed, or None.
+        output: What the call returned.
+
+    Returns:
+        The event. A tool with a status for the phase after the call gives it.
+    """
+    event: dict[str, Any] = {
+        "type": TurnEventType.TOOL_END,
+        "name": request.tool_call["name"],
+        "failure": failure,
+        "tool_input": request.tool_call["args"],
+        "output": output,
+    }
+    key = STATUS_AFTER_METADATA_KEY if failure is None else STATUS_AFTER_FAILURE_METADATA_KEY
+    status = (request.tool.metadata or {}).get(key) if request.tool is not None else None
+    if status:
+        event["status"] = status
+    return event
+
+
 async def _chat_tool_call(
     on_tool_finished: OnToolFinished | None,
     request: ToolCallRequest,
@@ -248,7 +298,7 @@ async def _chat_tool_call(
             response_metadata={AGENT_PROPOSED_CALL_METADATA_KEY: True},
         )
     go = asyncio.Event()
-    request.runtime.stream_writer({"type": TurnEventType.TOOL_START, "name": name, "go": go})
+    request.runtime.stream_writer(_create_tool_start_event(request, go))
     await go.wait()
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
@@ -260,10 +310,7 @@ async def _chat_tool_call(
     if is_approved and isinstance(result, ToolMessage):
         result.response_metadata[APPROVED_CALL_METADATA_KEY] = True
     output = result.text if isinstance(result, ToolMessage) else ""
-    arguments = request.tool_call["args"]
-    request.runtime.stream_writer(
-        {"type": TurnEventType.TOOL_END, "name": name, "failure": failure, "tool_input": arguments, "output": output}
-    )
+    request.runtime.stream_writer(_create_tool_end_event(request, failure, output))
     return result
 
 
@@ -832,9 +879,11 @@ async def stream_turn(
                                                — how a step stands once its agent has replied, with
                                                  ``agent_proposed_call`` when a call waits for approval
       {"type": "token",     "content": str}   — text to display
-      {"type": "tool_start","name": str}       — tool execution beginning
+      {"type": "tool_start","name": str}       — tool execution beginning, with ``status`` and ``attempt`` when the
+                                                 tool has a status for the author
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
-                                               — tool execution finished, and how it failed
+                                               — tool execution finished, and how it failed, with ``status`` when the
+                                                 tool has one for the phase after it
       {"type": "structured_reply", "agent": str, "reply": BaseModel}
                                                — the reply of an agent with a ``structured_reply``,
                                                  which the author never reads
@@ -858,4 +907,9 @@ async def stream_turn(
                 ):
                     yield event
                 case TurnEventType.TOOL_END:
-                    yield {"type": TurnEventType.TOOL_END, "name": event["name"], "failure": event["failure"]}
+                    yield {
+                        "type": TurnEventType.TOOL_END,
+                        "name": event["name"],
+                        "failure": event["failure"],
+                        **({"status": event["status"]} if "status" in event else {}),
+                    }
