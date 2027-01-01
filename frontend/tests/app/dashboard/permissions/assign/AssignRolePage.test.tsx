@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { answerPermissionChecks } from "@/tests/permissions";
 import { ApiRequestError } from "@/lib/api";
 import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
@@ -39,13 +40,6 @@ const {
   assignRoleToUsers,
   assignRoleToGroups,
 } = client;
-
-/** Answers every permission check, refusing the `refused` permissions. */
-function answerChecks(refused: string[] = []) {
-  checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
-    Promise.resolve(checks.map(({ permission }) => !refused.includes(permission))),
-  );
-}
 
 import AssignRolePage from "@/app/dashboard/permissions/assign/AssignRolePage";
 
@@ -146,7 +140,7 @@ describe("AssignRolePage", () => {
     pluginContext.loading = false;
     pluginContext.error = null;
     checkPermissions.mockReset();
-    answerChecks();
+    answerPermissionChecks();
     listUsers
       .mockReset()
       .mockResolvedValue([
@@ -280,7 +274,7 @@ describe("AssignRolePage", () => {
   });
 
   it("offers to create a role only to someone who may", async () => {
-    answerChecks(["role.create"]);
+    answerPermissionChecks(["role.create"]);
     await renderRoleStep();
 
     await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
@@ -690,7 +684,7 @@ describe("AssignRolePage", () => {
   it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"])(
     "shows the no-access page to someone without %s",
     async (permission) => {
-      answerChecks([permission]);
+      answerPermissionChecks([permission]);
       renderWithIntl(<AssignRolePage />);
 
       expect(
