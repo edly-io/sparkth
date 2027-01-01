@@ -577,31 +577,44 @@ def _stream_planner(
     )
 
 
-async def _turn_events(
+async def _stream_turn_events(
     messages: list[dict[str, Any]],
     provider: BaseChatProvider,
     max_tool_executions: int,
     planner_setup: PlannerSetup,
 ) -> AsyncGenerator[dict[str, Any], None]:
-    """Run one turn on the planner, yielding what happens as it happens.
+    """Stream the events of one turn on the planner, each as it happens.
 
-    The planner hands the message to one of ``planner_setup``'s agents, each running on the provider's model with
-    its own prompt and its own tools, one step after another when the author asked for several,
-    answers the message itself, or refuses it. Yields ``routed`` with a :class:`TurnRouting` when a
-    step starts or the refusal returns (a call its tool rejected never does either), ``token`` for
-    the text the author sees (the agents' replies, the planner's text when no agent wrote last, and a
-    notice that ends the turn; the text of an agent with a ``structured_reply`` never shows, only its
-    tool calls, and neither does what an agent writes before trying again after a failed tool call),
-    ``tool_start`` and ``tool_end`` for each tool call, ``limit_reached`` when an agent's calls were
-    blocked, ``usage`` with the tokens of each model reply, the planner's and the agents',
-    ``final`` with each closing model reply, ``structured_reply`` with the reply of an
-    agent with a ``structured_reply``, and ``step_status_updated`` with how each step stands once its agent has
-    replied. A step or a call reported as
-    started runs only once this generator is asked for its next event. A refusal arrives as the
-    refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
-    with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
-    starts, once it has run, or when the plan waits at it. Yields ``plan_dropped`` when the planner
-    drops that existing plan.
+    - The planner gives the message to its agents, one step after another, answers it itself, or refuses it.
+    - A step or a tool call reported as started runs only once the next event is asked for.
+
+    Args:
+        messages: The conversation so far, ending with the author's message.
+        provider: The chat provider the agents use.
+        max_tool_executions: The most tool calls an agent may make in one step.
+        planner_setup: The planner's agents, its model and the plan to continue.
+
+    Yields:
+        The events of the turn, by ``type``:
+
+        - ``routed``: a step starts, or the planner refused the message. A call its tool rejected sends none.
+        - ``plan``: the steps of a plan the turn made.
+        - ``plan_step``: a step of that plan or of the existing one starts, has run, or is the one the plan waits at.
+        - ``plan_dropped``: the planner dropped the existing plan.
+        - ``token``: text the author sees, a refusal and a notice that ends the turn included.
+        - ``tool_start`` and ``tool_end``: a tool call starts, and ends.
+        - ``limit_reached``: an agent's tool calls were blocked by the limit.
+        - ``usage``: the tokens of one model reply, the planner's or an agent's.
+        - ``final``: a reply that calls no tool or callback, or the notice that ends an agent's run at the limit.
+        - ``structured_reply``: the reply of an agent with a ``structured_reply``.
+        - ``documents_searched``: a selection that a step's tool made, sent once its sections are in the context.
+        - ``step_status_updated``: how a step stands once its agent has replied.
+
+        Some text is never sent as a ``token``:
+
+        - The text of an agent with a ``structured_reply``. Its tool calls are still sent.
+        - What an agent writes before it tries again after a failed tool call.
+        - The planner's text when an agent wrote last, or when the same message calls a tool.
     """
     planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     # A structured reply is data for later steps, so the author never sees it.
@@ -671,7 +684,7 @@ async def complete_turn(
     Args:
         messages: The conversation so far, ending with the author's message.
         provider: The chat provider the agents use.
-        max_tool_executions: The most tool calls the turn may make.
+        max_tool_executions: The most tool calls an agent may make in one step.
         planner_setup: The planner's agents, its model and the plan to continue.
 
     Returns:
@@ -693,7 +706,7 @@ async def complete_turn(
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
     turn_activity = TurnActivity(planner_setup.existing_plan, planner_setup.agent_in_progress)
-    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
+    events = _stream_turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             turn_activity.record(event)
@@ -773,11 +786,14 @@ async def stream_turn(
       {"type": "structured_reply", "agent": str, "reply": BaseModel}
                                                — the reply of an agent with a ``structured_reply``,
                                                  which the author never reads
+      {"type": "documents_searched", "section_selection": SectionSelection}
+                                               — a selection that a step's tool made, sent once its
+                                                 sections are in the context
 
     A call reported by ``tool_start``, or a step reported by ``routed``, runs only once the reader
     asks for the next event, so a reader that stops there keeps it from running.
     """
-    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
+    events = _stream_turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             match event["type"]:
@@ -789,6 +805,7 @@ async def stream_turn(
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
                     | TurnEventType.STRUCTURED_REPLY
+                    | TurnEventType.DOCUMENTS_SEARCHED
                     | TurnEventType.STEP_STATUS_UPDATED
                 ):
                     yield event

@@ -70,6 +70,8 @@ class TurnActivity:
                 self.returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
             case TurnEventType.STRUCTURED_REPLY if isinstance(event["reply"], SectionSelection):
                 self.section_selections.append(event["reply"])
+            case TurnEventType.DOCUMENTS_SEARCHED:
+                self.section_selections.append(event["section_selection"])
 
     def get_plan_in_progress(self) -> ExistingPlan | None:
         """Get the plan in progress after a turn that ended.

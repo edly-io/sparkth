@@ -22,7 +22,6 @@ from sparkth.lib.db import session_scope
 from sparkth.lib.i18n import _, gettext
 from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
-from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
     ComposeRagSearchCompleted,
     SearchResult,
@@ -42,6 +41,7 @@ from sparkth.plugins.compose.enums import (
     ToolExecutionStatus,
     TurnEventType,
 )
+from sparkth.plugins.compose.lib.context import SectionSelection
 from sparkth.plugins.compose.llm import stream_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup, TurnRouting
@@ -312,6 +312,24 @@ class ComposeStreamProcessor:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
 
+    async def _report_document_search(self, section_selection: SectionSelection) -> None:
+        """Report a document search to analytics, and send the author the updated section list when it selected any.
+
+        The analytics are written once the stream closes.
+
+        Args:
+            section_selection: The documents searched, each with the sections selected from it.
+        """
+        documents = section_selection.documents
+        # A selection that names no document searched nothing.
+        if not documents:
+            return
+        chunks_found = sum(len(document.sections) for document in documents)
+        self.completed_searches.append(CompletedSearch(chunks_found, len(documents)))
+        # A search that found nothing has no new section to list.
+        if chunks_found:
+            await self._emit_context_documents()
+
     async def _put(self, payload: str | None) -> None:
         """Skips enqueue once the consumer disconnects to avoid unbounded queue accumulation."""
         if not self.disconnected.is_set():
@@ -394,23 +412,20 @@ class ComposeStreamProcessor:
         if context_documents:
             await self._emit_status(ContextUpdatedEvent(context_documents=context_documents))
 
-    async def _collect_stream_response(self, bg_session: AsyncSession) -> CollectedReply | None:
-        """Returns None when a streaming error is handled; the error SSE and DB write are already done.
+    async def _collect_reply(self, bg_session: AsyncSession) -> CollectedReply | None:
+        """Collect the turn's reply from its events, and send the author its text and progress as they arrive.
 
-        A stop that arrives while the turn waits on the model ends the turn there, with the
-        text and tool calls collected so far. A stop that arrives while a tool runs waits for
-        that tool's ``tool_end``.
+        - A stop while the turn waits on the model ends the turn, with the text and tool calls collected so far.
+        - A stop while a tool runs ends the turn once the tool has ended, so its call is collected too.
+        - A stop before the next tool or step starts keeps it from starting.
+        - A provider, connection or LangChain error saves the text so far as an interrupted reply, then sends the error.
+        - Any other error is raised.
 
-        The stop check reads the event *before* deciding whether to act on it. A ``tool_start``
-        or ``routed`` is not yet in flight — ``stream_turn`` is suspended at that very ``yield``,
-        before the tool or the step runs — so a stop pending there breaks before the event is
-        processed at all, which is what keeps the next tool or step from ever starting. A
-        ``tool_end`` or ``token``, by contrast, already happened: the tool ran (and its writes
-        already landed, for a ``tool_end``) before the event was yielded, so that event is still
-        recorded before breaking. Either way, the loop never calls the generator again after this
-        iteration, and the turn is closed on the way out so its model call does not keep running.
-        A failure keeps the text written before it as a reply of its own, marked as interrupted,
-        before the error.
+        Args:
+            bg_session: The database session to save a failure through.
+
+        Returns:
+            The reply collected, or None when such an error was handled.
         """
         full_response = ""
         completed_tool_calls: list[dict[str, Any]] = []
@@ -433,6 +448,7 @@ class ComposeStreamProcessor:
             async with aclosing(turn):
                 while (event := await self._next_event_unless_stopped(turn, tool_running=tool_running)) is not None:
                     stopping = self._stop_is_requested()
+                    # The tool or step has not started yet. It starts only when the next event is asked for.
                     if stopping and event["type"] in (TurnEventType.TOOL_START, TurnEventType.ROUTED):
                         stopped = True
                         break
@@ -467,18 +483,10 @@ class ComposeStreamProcessor:
                     elif event["type"] == TurnEventType.STRUCTURED_REPLY and isinstance(
                         event["reply"], SectionSelection
                     ):
-                        section_selection = event["reply"]
-                        # A selection that names no document searched nothing.
-                        if section_selection.documents:
-                            self.completed_searches.append(
-                                CompletedSearch(
-                                    chunks_found=sum(
-                                        len(document.sections) for document in section_selection.documents
-                                    ),
-                                    document_count=len(section_selection.documents),
-                                )
-                            )
-                            await self._emit_context_documents()
+                        await self._report_document_search(event["reply"])
+                        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
+                    elif event["type"] == TurnEventType.DOCUMENTS_SEARCHED:
+                        await self._report_document_search(event["section_selection"])
                         await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
                     if self._stop_is_requested():
                         stopped = True
@@ -673,7 +681,7 @@ class ComposeStreamProcessor:
 
         A streamed turn with no tool calls is not the same thing, and is not None.
         """
-        reply = await self._collect_stream_response(bg_session)
+        reply = await self._collect_reply(bg_session)
         if reply is None:
             return None
         return await self._persist_and_emit_done(
