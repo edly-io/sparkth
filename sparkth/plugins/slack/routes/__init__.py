@@ -295,7 +295,17 @@ async def _build_answer(
         return _Reply(str(AI_KEY_UNAVAILABLE_MESSAGE), ResponseType.CONFIG_INCOMPLETE)
 
     try:
-        return _Reply(*await answer_question(session, user_id, question, config, agent_llm, llm_provider))
+        return _Reply(
+            *await answer_question(
+                session,
+                user_id,
+                question,
+                config,
+                agent_llm,
+                llm_provider,
+                structured_reply_is_native=llm_provider.supports_native_structured_reply,
+            )
+        )
     except (SQLAlchemyError, LangChainException, OSError) as exc:
         logger.error("RAG dispatch failed for workspace %s: %s", workspace_id, exc)
         await session.rollback()

@@ -1,0 +1,48 @@
+{
+  "storyboard": {
+    "picker": {
+      "title": "Créer à partir d'un storyboard",
+      "description": "Collez les liens de vos storyboards Google Docs, un par ligne.",
+      "links": "Liens des storyboards",
+      "attach": "Joindre",
+      "attaching": "Ajout en cours…",
+      "attached": "Joints : {names}",
+      "cancel": "Annuler",
+      "failed": "Les liens n'ont pas pu être joints. Réessayez."
+    },
+    "attach": {
+      "errors": {
+        "notRecognised": "Sparkth ne peut pas lire ce lien. Il peut lire les liens de : {readers}.",
+        "sourceNotConnected": "Connectez {source} pour joindre ce lien.",
+        "notReadable": "Sparkth ne peut pas lire ce lien depuis {source}. Vérifiez que vous y avez accès.",
+        "formatNotSupported": "Ce lien n'est pas un fichier {source}, donc Sparkth ne peut pas le lire. Enregistrez une copie au format {source}, puis collez le nouveau lien.",
+        "notRecognisedNoReaders": "Sparkth ne peut pas lire ce lien.",
+        "sourceNotConnectedNoSource": "Connectez la source de ce lien pour le joindre.",
+        "notReadableNoSource": "Sparkth ne peut pas lire ce lien. Vérifiez que vous y avez accès.",
+        "formatNotSupportedNoSource": "Sparkth ne peut pas lire ce type de fichier. Enregistrez une copie dans un format qu'il lit, puis collez le nouveau lien."
+      }
+    },
+    "summary": {
+      "title": "Cours",
+      "destination": "Se crée dans {lms}",
+      "run": "Session {run}",
+      "modules": "{count, plural, one {# module} other {# modules}}",
+      "progress": "{written} modules sur {count} rédigés",
+      "studioLink": "Ouvrir dans Studio",
+      "opensInNewTab": "(s'ouvre dans un nouvel onglet)",
+      "questionsTitle": "Sparkth a besoin de vos réponses pour continuer",
+      "reviewTitle": "À vérifier plus tard",
+      "courseGroup": "Paramètres du cours et pages d'introduction",
+      "moduleGroup": "Module {number} : {title}",
+      "moduleGroupUntitled": "Module {number}",
+      "stale": "Les storyboards ont changé pendant la création du cours. Les modules rédigés jusqu'ici sont dans Studio.",
+      "notCreated": "{count, plural, one {# partie n'a pas été créée : {titles}} other {# parties n'ont pas été créées : {titles}}}",
+      "differs": "{count, plural, one {# partie a été modifiée par Studio : {titles}} other {# parties ont été modifiées par Studio : {titles}}}",
+      "notVerified": "{count, plural, one {# partie n'a pas pu être vérifiée : {titles}} other {# parties n'ont pas pu être vérifiées : {titles}}}",
+      "partKind": "{kind, select, section {Section} subsection {Sous-section} unit {Unité} text {Texte} video {Vidéo} problem {Problème} course_details {Détails du cours} grading_policy {Politique de notation} other {Partie}}",
+      "partInUnit": "{part} dans {unit}",
+      "loading": "Chargement du cours…",
+      "failed": "Le cours n'a pas pu être chargé."
+    }
+  }
+}

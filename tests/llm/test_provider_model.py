@@ -107,6 +107,11 @@ class TestProviderModels:
         assert AnthropicProvider.provider_name == "anthropic"
         assert GoogleProvider.provider_name == "google"
 
+    def test_only_anthropic_gives_a_structured_reply_natively_beside_tools(self) -> None:
+        assert AnthropicProvider.supports_native_structured_reply is True
+        assert OpenAIProvider.supports_native_structured_reply is False
+        assert GoogleProvider.supports_native_structured_reply is False
+
 
 # ===========================================================================
 # ComposeUserConfig validation

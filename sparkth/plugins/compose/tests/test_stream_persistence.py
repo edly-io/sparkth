@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.routes.utils import parse_metadata_list
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
@@ -300,3 +301,54 @@ class TestMessageResponseToolCalls:
             attachment_size=None,
         )
         assert response.tool_calls is None
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_ends_with_no_text_after_a_failed_step_says_it_could_not_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An approved call that fails runs without the model, so the turn can end with no text: the author reads why."""
+    service = _make_service()
+    events = [
+        {"type": "tool_start", "name": "storyboard_create_course"},
+        {"type": "tool_end", "name": "storyboard_create_course", "failure": ToolFailureKind.UNKNOWN},
+    ]
+    monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+
+    streamed = [
+        json.loads(chunk[5:].strip())
+        async for chunk in ComposeStreamProcessor(
+            MagicMock(),
+            [{"role": "user", "content": "Confirm"}],
+            _make_conversation(),
+            service,
+            None,
+            planner_setup=PLANNER,
+        ).stream()
+        if chunk.startswith("data:")
+    ]
+    await join_live_tasks()
+
+    stored = next(c for c in service.add_message.call_args_list if c.kwargs.get("role") == "assistant")
+    assert stored.kwargs["content"] == "I couldn't finish that. Please try again."
+    assert stored.kwargs["metadata"]["tool_calls"] == [{"name": "storyboard_create_course", "status": "failed"}]
+    done = next(e for e in streamed if e.get("done"))
+    assert done["message"]["content"] == "I couldn't finish that. Please try again."
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_ends_with_no_text_after_a_step_that_was_done_stays_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _make_service()
+    events = [{"type": "tool_start", "name": "get_data"}, {"type": "tool_end", "name": "get_data"}]
+    monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+
+    async for _ in ComposeStreamProcessor(
+        MagicMock(), [{"role": "user", "content": "run"}], _make_conversation(), service, None, planner_setup=PLANNER
+    ).stream():
+        pass
+    await join_live_tasks()
+
+    stored = next(c for c in service.add_message.call_args_list if c.kwargs.get("role") == "assistant")
+    assert stored.kwargs["content"] == ""

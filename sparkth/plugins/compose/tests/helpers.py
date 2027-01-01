@@ -10,9 +10,12 @@ from uuid import UUID
 import aiohttp
 import pytest
 from google.genai import errors as google_genai_errors
+from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.runnables import Runnable
+from langchain_core.tools import BaseTool
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -72,7 +75,11 @@ async def replay_turn(
 
 
 class RecordingChatModel(ScriptedChatModel):
-    """A scripted chat model that keeps the messages of every call it gets in ``seen``."""
+    """A scripted chat model that keeps the messages of every call it gets.
+
+    Attributes:
+        seen: The messages of each call, in order.
+    """
 
     seen: list[list[BaseMessage]] = Field(default_factory=list)
 
@@ -90,6 +97,42 @@ def finished_step(reply: str) -> AIMessage:
 def returned_to_planner_step() -> AIMessage:
     """An agent's reply that returns the author's message to the planner."""
     return AIMessage("", tool_calls=[{"name": RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME, "args": {}, "id": "callback"}])
+
+
+class Picked(BaseModel):
+    """The sections an agent picked.
+
+    Attributes:
+        sections: The numbers of the picked sections, e.g "1.2".
+    """
+
+    sections: list[str]
+
+
+def create_picked_message() -> AIMessage:
+    """Create an agent's reply that gives one picked section as its structured reply."""
+    return AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
+
+
+def create_native_picked_message() -> AIMessage:
+    """Create an agent's reply that gives one picked section as its structured reply, in the reply's own text."""
+    return AIMessage('{"sections": ["1.2"]}')
+
+
+class BindRecordingChatModel(RecordingChatModel):
+    """A recording chat model that keeps the keyword arguments of every ``bind_tools`` call.
+
+    Attributes:
+        bound: The keyword arguments of each ``bind_tools`` call, in order.
+    """
+
+    bound: list[dict[str, Any]] = Field(default_factory=list)
+
+    def bind_tools(
+        self, tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool], **kwargs: Any
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        self.bound.append(kwargs)
+        return super().bind_tools(tools, **kwargs)
 
 
 def answering_model(content: str, total_tokens: int | None = None) -> RecordingChatModel:

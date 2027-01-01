@@ -3,7 +3,7 @@
 All plugins and external modules import RAG functionality from here.
 """
 
-from sparkth.rag.document_access import bind_readable_document_ids, get_readable_document
+from sparkth.rag.document_access import bind_readable_document_ids, get_readable_document, get_readable_document_ids
 from sparkth.rag.exceptions import (
     DocumentNotFoundError,
     RAGNotReadyError,
@@ -29,6 +29,7 @@ from sparkth.rag.types import DocumentSection, RetrievedChunk
 __all__ = [
     "bind_readable_document_ids",
     "get_readable_document",
+    "get_readable_document_ids",
     "DocumentNotFoundError",
     "RAGNotReadyError",
     "RAGRetrievalError",

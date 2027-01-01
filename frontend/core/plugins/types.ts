@@ -47,7 +47,7 @@ export interface PluginComponentProps {
  * Complete plugin definition.
  *
  * Holds only what the frontend alone can own: the plugin name and the
- * component loaders. Display name, description, icon, and sidebar config are
+ * loaders of its page and messages. Display name, description, icon, and sidebar config are
  * declared by the backend plugin and arrive on {@link PluginState} via
  * the plugins API (`display`, `sidebar`, `has_frontend`).
  */
@@ -56,10 +56,11 @@ export interface PluginDefinition {
   name: string;
 
   /**
-   * Lazy load the main plugin component
+   * Loads the plugin's page. Leave it out for a plugin with no page, e.g. one that only contributes to slots
+   * or ships messages.
    * @returns Promise resolving to the component module
    */
-  loadComponent: () => Promise<{
+  loadComponent?: () => Promise<{
     default: ComponentType<PluginComponentProps>;
   }>;
 

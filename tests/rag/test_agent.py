@@ -4,10 +4,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain.agents.structured_output import ProviderStrategy, ToolStrategy
 from langchain_core.exceptions import LangChainException
 from langgraph.errors import GraphRecursionError
 from pydantic import ValidationError
 
+from sparkth.lib.testing import get_optional_properties
 from sparkth.rag.exceptions import RAGRetrievalError
 from sparkth.rag.retrieval.agent import _llm_model_info, run_agentic_rag_retrieval
 from sparkth.rag.schemas import RAGSearchAgentResponse, SectionRef
@@ -72,18 +74,42 @@ class TestRunRagSearch:
         agent = self._make_agent({"structured_response": expected})
 
         with self._patch_build_tools(), self._patch_agent(agent):
-            result = await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+            result = await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
 
         assert result.source_name == "doc.pdf"
         assert len(result.selected_sections) == 1
         assert result.selected_sections[0].section == "Introduction"
 
     @pytest.mark.asyncio
+    async def test_the_rag_agent_asks_anthropic_for_a_native_reply_with_every_field_required(self) -> None:
+        agent = self._make_agent({"messages": []})
+
+        with self._patch_build_tools(), patch("sparkth.rag.retrieval.agent.create_agent", return_value=agent) as create:
+            await run_agentic_rag_retrieval(MagicMock(), True, 2, "intro")
+
+        response_format = create.call_args.kwargs["response_format"]
+        assert isinstance(response_format, ProviderStrategy)
+        sent = response_format.to_model_kwargs()["response_format"]["json_schema"]["schema"]
+        assert get_optional_properties(RAGSearchAgentResponse.model_json_schema()) != []
+        assert get_optional_properties(sent) == []
+
+    @pytest.mark.asyncio
+    async def test_the_rag_agent_asks_other_providers_by_a_tool_call(self) -> None:
+        agent = self._make_agent({"messages": []})
+
+        with self._patch_build_tools(), patch("sparkth.rag.retrieval.agent.create_agent", return_value=agent) as create:
+            await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
+
+        response_format = create.call_args.kwargs["response_format"]
+        assert isinstance(response_format, ToolStrategy)
+        assert response_format.schema is RAGSearchAgentResponse
+
+    @pytest.mark.asyncio
     async def test_missing_structured_response_returns_empty(self) -> None:
         agent = self._make_agent({"messages": []})
 
         with self._patch_build_tools(), self._patch_agent(agent):
-            result = await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+            result = await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
 
         assert result.source_name == ""
         assert result.selected_sections == []
@@ -95,7 +121,7 @@ class TestRunRagSearch:
 
         with self._patch_build_tools(), self._patch_agent(agent):
             with pytest.raises(RAGRetrievalError):
-                await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+                await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
 
     @pytest.mark.asyncio
     async def test_langchain_exception_raises_retrieval_error(self) -> None:
@@ -104,7 +130,7 @@ class TestRunRagSearch:
 
         with self._patch_build_tools(), self._patch_agent(agent):
             with pytest.raises(RAGRetrievalError):
-                await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+                await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
 
     @pytest.mark.asyncio
     async def test_graph_recursion_error_raises_retrieval_error(self) -> None:
@@ -113,7 +139,7 @@ class TestRunRagSearch:
 
         with self._patch_build_tools(), self._patch_agent(agent):
             with pytest.raises(RAGRetrievalError, match="maximum steps"):
-                await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+                await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")
 
     @pytest.mark.asyncio
     async def test_value_error_propagates(self) -> None:
@@ -122,4 +148,4 @@ class TestRunRagSearch:
 
         with self._patch_build_tools(), self._patch_agent(agent):
             with pytest.raises(ValueError):
-                await run_agentic_rag_retrieval(MagicMock(), 2, "intro")
+                await run_agentic_rag_retrieval(MagicMock(), False, 2, "intro")

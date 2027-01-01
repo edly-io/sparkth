@@ -123,8 +123,11 @@ PLUGINS.set(foo.name, foo);
 | Field           | What it is                                                           |
 |-----------------|----------------------------------------------------------------------|
 | `name`          | The plugin's name. It is also the address of its page.               |
-| `loadComponent` | Loads the page, only when a user opens it.                           |
+| `loadComponent` | Optional. Loads the page, only when a user opens it.                 |
 | `loadMessages`  | Optional. Loads the plugin's [translations](#translations-optional). |
+
+A plugin with no page, such as one that only contributes to [slots](#slots-optional), leaves `loadComponent` out and
+registers a definition with its name and, if it has messages, `loadMessages`.
 
 The title, description, icon and sidebar link of the plugin are not in the frontend. The backend plugin declares them,
 as the [backend guide](backend-plugins.md#frontend-metadata) shows.
@@ -323,6 +326,7 @@ without knowing any plugin by name. These are the slots a plugin can add to:
 | `SETTINGS_ITEMS`           | `@/lib/settings/slots`    | Its row on the [settings page](#settings)                       |
 | `PLUGIN_PERMISSION_SCOPES` | `@/lib/permissions/slots` | Its [scopes](#permissions-optional), for the permissions pages  |
 | `ATTACHMENT_SOURCES`       | `@/plugins/compose/lib`   | A [place to attach documents from](#compose-attachment-sources) |
+| `PROPOSED_CALL_VIEWS`      | `@/plugins/compose/lib`   | A [card for a proposed call of its tool](#compose-proposed-call-views) |
 
 To add to a slot, call its `set()` with the plugin's name, in a file in `src/slots/`. Then import that file in
 `src/index.ts`. Put all of the plugin's items in one call, because a second call replaces the first.
@@ -431,6 +435,78 @@ export default function AttachmentPicker({ selected, onSelect, onClose }: Attach
 ```
 
 `plugins/googledrive/src/components/ui/AttachmentPicker.tsx` is a complete example.
+
+### Compose proposed-call views
+
+When the [agent](backend-plugins.md#compose-agents) wants to run a [tool](backend-plugins.md#tools) that changes something, it makes a proposed call: a
+call of the tool that waits for the author's approval before it runs. The author is the user writing in Compose. Compose
+asks the author to confirm or cancel the call, and shows the call's arguments as a collapsed block of JSON. A plugin
+whose tool deserves a card of its own, such as a preview of what the call will create, registers a view for the tool
+with the `PROPOSED_CALL_VIEWS` slot. Compose shows the view only while the plugin is usable:
+
+```ts
+// plugins/foo/src/slots/proposedCalls.ts
+import { PROPOSED_CALL_VIEWS } from "@/plugins/compose/lib";
+import { FOO_PLUGIN_NAME } from "@/plugins/foo/src/constants";
+
+PROPOSED_CALL_VIEWS.set(FOO_PLUGIN_NAME, [
+  {
+    toolName: "foo_create_bar",
+    load: () => import("@/plugins/foo/src/components/ui/CreateBarCard"),
+    answersForItself: true,
+  },
+]);
+```
+
+A proposed call of any other tool, or one whose arguments are not a JSON object, stays a collapsed block. Compose
+gives the view five props:
+
+| Prop          | What it is                                                                                      |
+|---------------|-------------------------------------------------------------------------------------------------|
+| `args`        | The arguments of the proposed call, as the agent gave them.                                     |
+| `interactive` | Whether the author can still answer. Disable the buttons when it is `false`.                    |
+| `options`     | The choices of the reply: the first approves the call and the second cancels it.                |
+| `answer`      | The choice the author made, once they answered. Show it on the card in the history.             |
+| `onAnswer`    | Call it with one of the `options` to send it. It resolves `true` when sent, `false` if refused. |
+
+The answer goes without the attachments of the message box. Like any send, Compose refuses it while no AI key is
+selected or a reply is still running, and it refuses an answer sent while another is still being sent, so a double
+click sends once. A view that disables its buttons after a click enables them again when `onAnswer` resolves `false`.
+
+By default Compose still lists the options of the reply under the view. Set `answersForItself` to `true` when the view
+has its own buttons, so Compose hides that list.
+
+```tsx
+// plugins/foo/src/components/ui/CreateBarCard.tsx
+import { useState } from "react";
+
+import { Button } from "@/lib/components/ui/Button";
+import type { ProposedCallViewProps } from "@/plugins/compose/lib";
+
+export default function CreateBarCard({ args, interactive, options, answer, onAnswer }: ProposedCallViewProps) {
+  const [approve, cancel] = options;
+  const [sending, setSending] = useState(false);
+
+  const send = async (choice: string) => {
+    setSending(true);
+    if (!(await onAnswer(choice))) setSending(false);
+  };
+
+  return (
+    <div>
+      <p>Create {String(args.name)}?</p>
+      {answer ? (
+        <p>{answer}</p>
+      ) : (
+        <>
+          <Button disabled={!interactive || sending} onClick={() => send(approve)}>{approve}</Button>
+          <Button disabled={!interactive || sending} onClick={() => send(cancel)}>{cancel}</Button>
+        </>
+      )}
+    </div>
+  );
+}
+```
 
 ## Analytics (Optional)
 

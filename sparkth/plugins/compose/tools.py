@@ -18,6 +18,9 @@ from sparkth.lib.mcp.hooks import Tool
 from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
     CALL_APPROVAL_REQUIRED_DESCRIPTION,
+    STATUS_AFTER_FAILURE_METADATA_KEY,
+    STATUS_AFTER_METADATA_KEY,
+    STATUS_METADATA_KEY,
     TOOL_FAILED_UNEXPECTEDLY,
     UNKNOWN_TOOL_CATEGORY,
 )
@@ -105,8 +108,8 @@ def build_args_schema_from_handler(name: str, handler: Any, handler_hints: dict[
 def convert_mcp_to_langchain_tool(mcp_tool: Tool) -> BaseTool:
     """Convert an MCP tool definition to a LangChain tool.
 
-    The tool's metadata keeps whether its calls require approval, and the description of a tool whose calls
-    do says so.
+    The tool's metadata keeps whether its calls require approval and the statuses the author reads, and the
+    description of a tool whose calls require approval says so.
     """
     name = mcp_tool.name
     description = mcp_tool.description
@@ -173,7 +176,12 @@ def convert_mcp_to_langchain_tool(mcp_tool: Tool) -> BaseTool:
         coroutine=tool_func,
         args_schema=args_schema,
         tags=[AUDIT_AT_HANDLER_TAG],
-        metadata={APPROVAL_REQUIRED_METADATA_KEY: mcp_tool.approval_required},
+        metadata={
+            APPROVAL_REQUIRED_METADATA_KEY: mcp_tool.approval_required,
+            STATUS_METADATA_KEY: mcp_tool.status,
+            STATUS_AFTER_METADATA_KEY: mcp_tool.status_after,
+            STATUS_AFTER_FAILURE_METADATA_KEY: mcp_tool.status_after_failure,
+        },
     )
 
 

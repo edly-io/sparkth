@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit.context import AuditSource, ai_audit_context
 from sparkth.lib.audit.events import AuditModelInfo
+from sparkth.lib.llm import create_structured_reply_format
 from sparkth.lib.log import get_logger
 from sparkth.rag.config import get_rag_settings
 from sparkth.rag.exceptions import RAGRetrievalError
@@ -45,11 +46,15 @@ def _llm_model_info(llm: Any) -> AuditModelInfo | None:
     return AuditModelInfo(provider=provider if isinstance(provider, str) else None, name=name)
 
 
-async def run_agentic_rag_retrieval(llm: Any, document_id: int, user_query: str) -> RAGSearchAgentResponse:
+async def run_agentic_rag_retrieval(
+    llm: Any, structured_reply_is_native: bool, document_id: int, user_query: str
+) -> RAGSearchAgentResponse:
     """Run agentic RAG search to determine target sections.
 
     Args:
         llm: LangChain LLM instance to use for the agent
+        structured_reply_is_native: Whether the provider gives the agent's reply natively as text, instead of by a
+            tool call
         document_id: Document ID to search within
         user_query: User's natural language query
 
@@ -66,7 +71,10 @@ async def run_agentic_rag_retrieval(llm: Any, document_id: int, user_query: str)
         agent_tools = build_search_tools(document_id)
 
         agent: Any = create_agent(
-            model=llm, tools=agent_tools, response_format=RAGSearchAgentResponse, name="rag_search_agent"
+            model=llm,
+            tools=agent_tools,
+            response_format=create_structured_reply_format(RAGSearchAgentResponse, structured_reply_is_native),
+            name="rag_search_agent",
         )
 
         prompt_template = get_asset("rag_search_agent_system_prompt", "md")
@@ -109,6 +117,7 @@ async def get_context_via_agent(
     document_id: int,
     query: str,
     llm: Any,
+    structured_reply_is_native: bool,
     limit: int = get_rag_settings().RAG_DEFAULT_CHUNKS,
 ) -> RAGContext:
     """Retrieve RAG context for one document by agent-driven section selection.
@@ -116,6 +125,18 @@ async def get_context_via_agent(
     A LangGraph ReAct agent inspects the document structure via MCP tools,
     understands the user's intent, and hand-picks the relevant sections.
     All chunks in those sections are fetched directly — no similarity search.
+
+    Args:
+        session: The database session to read through.
+        document_id: The document to search within.
+        query: The user's natural-language query.
+        llm: LangChain chat model used by the retrieval agent.
+        structured_reply_is_native: Whether the provider gives the agent's reply natively as text, instead of by a
+            tool call.
+        limit: The most chunks to fetch.
+
+    Returns:
+        The context made of the chunks of the sections the agent selected.
 
     Raises:
         DocumentNotFoundError: Document not found or soft-deleted.
@@ -136,7 +157,7 @@ async def get_context_via_agent(
         len(query),
     )
 
-    decision = await run_agentic_rag_retrieval(llm, document_id, query)
+    decision = await run_agentic_rag_retrieval(llm, structured_reply_is_native, document_id, query)
 
     logger.info(
         "RAG agent selected %d section(s) for document_id=%d",

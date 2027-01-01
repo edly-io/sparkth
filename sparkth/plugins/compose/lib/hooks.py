@@ -8,14 +8,16 @@ user or that the user may not use. A plugin registers one agent from its ``__ini
     register_agent(self, Agent(NAME, TITLE, DESCRIPTION, PROMPT, STATUS, tools=(...)))
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
-from sparkth.lib.hooks import PluginHook
+from sparkth.lib.hooks import PluginHook, get_permitted_items
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
-from sparkth.lib.plugins import SparkthPlugin
+from sparkth.lib.plugins import PluginAccess, SparkthPlugin
 from sparkth.plugins.compose.lib.constants import AGENT_NAME_PATTERN, RESERVED_AGENT_NAMES
 from sparkth.plugins.compose.lib.exceptions import (
     DuplicateAgentName,
@@ -26,16 +28,20 @@ from sparkth.plugins.compose.lib.exceptions import (
 
 logger = get_logger(__name__)
 
+ReplyT = TypeVar("ReplyT", bound=BaseModel)
+
 
 @dataclass(frozen=True)
-class AgentStructuredReply:
+class AgentStructuredReply(Generic[ReplyT]):
     """An agent's reply as data instead of text. The author never reads it.
 
     Attributes:
         schema: The shape of the reply.
+        describe: Turns the reply into short text for later steps, else JSON.
     """
 
-    schema: type[BaseModel]
+    schema: type[ReplyT]
+    describe: Callable[[ReplyT], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +65,7 @@ class Agent:
     prompt: str
     status: str
     tools: tuple[Tool, ...] = field(default=(), compare=False)
-    structured_reply: AgentStructuredReply | None = None
+    structured_reply: AgentStructuredReply[Any] | None = None
 
 
 # One agent per plugin, consumed by the compose plugin. Keyed by plugin instance, so constructing
@@ -100,18 +106,15 @@ def register_agent(plugin: SparkthPlugin, agent: Agent) -> None:
     COMPOSE_AGENTS.add_item(plugin, agent)
 
 
-def enabled_agents(disabled_plugins: set[str], allowed_plugins: set[str] | None) -> list[Agent]:
+def enabled_agents(access: PluginAccess) -> list[Agent]:
     """Return the agents Compose offers, in plugin-name order.
 
-    Leaves out the agent of every plugin named in ``disabled_plugins``, and of every plugin missing
-    from ``allowed_plugins``. An ``allowed_plugins`` of ``None`` allows every plugin. Equal copies
-    from repeated constructions of one plugin fold into one.
+    - Equal copies from repeated constructions of one plugin fold into one.
+
+    Args:
+        access: The plugins the caller has switched off and may use.
+
+    Returns:
+        The agents of the plugins the caller may use, without repeats.
     """
-    offered: list[Agent] = []
-    for plugin, agent in COMPOSE_AGENTS.iter_items():
-        if plugin.name in disabled_plugins:
-            continue
-        # allowed_plugins is None if the grant is global
-        if allowed_plugins is None or plugin.name in allowed_plugins:
-            offered.append(agent)
-    return list(dict.fromkeys(offered))
+    return get_permitted_items(COMPOSE_AGENTS, access)

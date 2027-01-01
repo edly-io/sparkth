@@ -23,6 +23,7 @@ async def agentic_retrieve_context(
     query: str,
     document_ids: list[int],
     llm: BaseChatModel,
+    structured_reply_is_native: bool,
 ) -> list[RetrievedChunk]:
     """Retrieve relevant document chunks for a query across the given documents.
 
@@ -35,6 +36,8 @@ async def agentic_retrieve_context(
         document_ids: Documents to search. All must exist and be READY.
         query: The user's natural-language query.
         llm: LangChain chat model used by the retrieval agent.
+        structured_reply_is_native: Whether the provider gives the agent's reply natively as text, instead of by a
+            tool call.
 
     Returns:
         Flat list of RetrievedChunk across all documents (empty if no matches).
@@ -50,7 +53,9 @@ async def agentic_retrieve_context(
     async with session_scope() as session:
         await validate_documents_ready(session, document_ids)
 
-    tasks = [get_context_via_agent_with_isolated_session(did, query, llm) for did in document_ids]
+    tasks = [
+        get_context_via_agent_with_isolated_session(did, query, llm, structured_reply_is_native) for did in document_ids
+    ]
     contexts = await asyncio.gather(*tasks)
 
     return [
@@ -70,6 +75,7 @@ async def get_context_via_agent_with_isolated_session(
     document_id: int,
     query: str,
     llm: BaseChatModel,
+    structured_reply_is_native: bool,
 ) -> RAGContext:
     """Retrieve context for a single document using agentic section retrieval.
 
@@ -80,13 +86,19 @@ async def get_context_via_agent_with_isolated_session(
         document_id: Document.id to retrieve context from.
         query: The user's natural-language query.
         llm: LangChain chat model used by the retrieval agent.
+        structured_reply_is_native: Whether the provider gives the agent's reply natively as text, instead of by a
+            tool call.
+
+    Returns:
+        The context made of the chunks of the sections the agent selected.
 
     Raises:
-        DocumentNotFoundError / RAGNotReadyError: document lookup/readiness failure.
-        RAGRetrievalError: retrieval failed.
+        DocumentNotFoundError: The document is missing or soft-deleted.
+        RAGNotReadyError: The document is not READY.
+        RAGRetrievalError: Retrieval failed.
     """
     async with session_scope() as document_session:
-        return await get_context_via_agent(document_session, document_id, query, llm)
+        return await get_context_via_agent(document_session, document_id, query, llm, structured_reply_is_native)
 
 
 async def get_section_chunks(

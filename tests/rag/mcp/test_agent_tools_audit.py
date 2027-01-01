@@ -44,7 +44,9 @@ async def test_agent_run_stamps_rag_source_on_tool_events(audit_events: AuditEve
         return agent
 
     with patch("sparkth.rag.retrieval.agent.create_agent", side_effect=fake_create_agent):
-        await run_agentic_rag_retrieval(llm=object(), document_id=3, user_query="stats?")
+        await run_agentic_rag_retrieval(
+            llm=object(), structured_reply_is_native=False, document_id=3, user_query="stats?"
+        )
 
     rows = await audit_events()
     assert rows, "expected the in-agent tool call to be audited"

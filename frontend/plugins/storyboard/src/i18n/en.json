@@ -1,0 +1,48 @@
+{
+  "storyboard": {
+    "picker": {
+      "title": "Create from storyboard",
+      "description": "Paste links to your storyboard Google Docs, one per line.",
+      "links": "Storyboard links",
+      "attach": "Attach",
+      "attaching": "Attaching…",
+      "attached": "Attached: {names}",
+      "cancel": "Cancel",
+      "failed": "The links couldn't be attached. Try again."
+    },
+    "attach": {
+      "errors": {
+        "notRecognised": "Sparkth cannot read this link. It can read links from: {readers}.",
+        "sourceNotConnected": "Connect {source} to attach this link.",
+        "notReadable": "Sparkth cannot read this link from {source}. Check that you have access to it.",
+        "formatNotSupported": "This link is not a {source} file, so Sparkth cannot read it. Save a copy as {source}, then paste the new link.",
+        "notRecognisedNoReaders": "Sparkth cannot read this link.",
+        "sourceNotConnectedNoSource": "Connect the source of this link to attach it.",
+        "notReadableNoSource": "Sparkth cannot read this link. Check that you have access to it.",
+        "formatNotSupportedNoSource": "Sparkth cannot read this kind of file. Save a copy in a format it reads, then paste the new link."
+      }
+    },
+    "summary": {
+      "title": "Course",
+      "destination": "Builds in {lms}",
+      "run": "Run {run}",
+      "modules": "{count, plural, one {# module} other {# modules}}",
+      "progress": "{written} of {count} modules written",
+      "studioLink": "Open in Studio",
+      "opensInNewTab": "(opens in a new tab)",
+      "questionsTitle": "Sparkth needs your answers to go on",
+      "reviewTitle": "To review later",
+      "courseGroup": "Course settings and front matter",
+      "moduleGroup": "Module {number}: {title}",
+      "moduleGroupUntitled": "Module {number}",
+      "stale": "The storyboards changed while the course was built. The modules written so far are in Studio.",
+      "notCreated": "{count, plural, one {# part was not created: {titles}} other {# parts were not created: {titles}}}",
+      "differs": "{count, plural, one {# part was changed by Studio: {titles}} other {# parts were changed by Studio: {titles}}}",
+      "notVerified": "{count, plural, one {# part could not be verified: {titles}} other {# parts could not be verified: {titles}}}",
+      "partKind": "{kind, select, section {Section} subsection {Subsection} unit {Unit} text {Text} video {Video} problem {Problem} course_details {Course details} grading_policy {Grading policy} other {Part}}",
+      "partInUnit": "{part} in {unit}",
+      "loading": "Loading the course…",
+      "failed": "The course couldn't be loaded."
+    }
+  }
+}

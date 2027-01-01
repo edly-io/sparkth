@@ -41,11 +41,13 @@ from babel.messages.extract import DEFAULT_KEYWORDS, extract_from_dir
 from babel.messages.mofile import write_mo
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from langchain.agents.structured_output import ProviderStrategy
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
+from pydantic import BaseModel
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -79,6 +81,7 @@ from sparkth.core.permissions.roles import create_role
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.lib.auth import bind_request_user, get_current_user
 from sparkth.lib.i18n import LOCALE_DIRS
+from sparkth.lib.llm import create_structured_reply_format
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.settings import get_settings
@@ -314,6 +317,15 @@ async def make_user(session: AsyncSession, username: str) -> User:
     session.add(user)
     await session.flush()
     return user
+
+
+async def create_plugin(session: AsyncSession, name: str, enabled: bool = True) -> Plugin:
+    """Create and commit a plugin row named ``name``, switched on system-wide unless ``enabled`` is false."""
+    plugin = Plugin(name=name, enabled=enabled)
+    session.add(plugin)
+    await session.commit()
+    await session.refresh(plugin)
+    return plugin
 
 
 async def make_role(session: AsyncSession, name: str, permissions: list[str]) -> Role:
@@ -628,6 +640,49 @@ def tool_input_property_names(plugin: SparkthPlugin) -> set[str]:
     """Return every property name in the input schemas of the MCP tools ``plugin`` registered."""
     schemas = [tool.input_schema for owner, tool in MCP_TOOLS.iter_items() if owner is plugin]
     return set().union(*(schema_property_names(schema) for schema in schemas))
+
+
+def get_optional_properties(schema: Any, path: str = "") -> list[str]:
+    """Get the properties of ``schema``, and of every object inside it, that the schema does not require.
+
+    Args:
+        schema: A JSON schema, or a part of one.
+        path: Where ``schema`` sits in the whole schema.
+
+    Returns:
+        The path of each property that is not required.
+    """
+    if isinstance(schema, list):
+        return [
+            optional
+            for position, part in enumerate(schema)
+            for optional in get_optional_properties(part, f"{path}[{position}]")
+        ]
+    if not isinstance(schema, dict):
+        return []
+    required = schema.get("required", [])
+    own = [f"{path}.{name}" for name in schema.get("properties", {}) if name not in required]
+    inside = [optional for key, part in schema.items() for optional in get_optional_properties(part, f"{path}/{key}")]
+    return own + inside
+
+
+def get_native_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """Get the JSON schema a provider that gives the structured reply natively is sent for ``schema``."""
+    strategy = create_structured_reply_format(schema, True)
+    assert isinstance(strategy, ProviderStrategy)
+    kwargs: dict[str, Any] = strategy.to_model_kwargs()
+    native_schema: dict[str, Any] = kwargs["response_format"]["json_schema"]["schema"]
+    return native_schema
+
+
+def get_wire_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """Get the JSON schema that Anthropic is sent for ``schema``, after its own conversion of the native schema."""
+    # Private to langchain-anthropic: imported here so that a rename fails only the tests that use this helper.
+    from langchain_anthropic.chat_models import _convert_to_anthropic_output_config_format
+
+    converted: dict[str, Any] = _convert_to_anthropic_output_config_format(get_native_schema(schema))
+    wire_schema: dict[str, Any] = converted["schema"]
+    return wire_schema
 
 
 def mock_http_session(body: str, status: int = 200) -> MagicMock:

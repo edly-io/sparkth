@@ -13,13 +13,14 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
-    ToolCallLimitMiddleware,
     ToolCallRequest,
     after_model,
     before_model,
+    wrap_model_call,
     wrap_tool_call,
 )
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
+from langchain.agents.structured_output import ProviderStrategy, ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.messages.ai import UsageMetadata, add_usage
@@ -29,22 +30,28 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command
 from pydantic import BaseModel, ValidationError
 
-from sparkth.lib.audit import ToolFailureKind, tool_failure
+from sparkth.lib.audit import ToolFailureKind, get_validation_error_summary, tool_failure
 from sparkth.lib.audit.context import AuditSource, ai_audit_context
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.audit.exceptions import AuditCaptureError
 from sparkth.lib.i18n import gettext
-from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
+from sparkth.lib.llm import BaseChatProvider, create_structured_reply_format, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
+from sparkth.lib.mcp.hooks import get_status_placeholders
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
 from sparkth.plugins.compose.constants import (
     AGENT_PROPOSED_CALL_METADATA_KEY,
     APPROVAL_REQUIRED_METADATA_KEY,
     APPROVED_CALL_METADATA_KEY,
     CALL_APPROVAL_REQUIRED_NOTE,
+    MAX_REJECTION_ERRORS,
+    MAX_STRUCTURED_REPLY_ATTEMPTS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
+    STATUS_AFTER_FAILURE_METADATA_KEY,
+    STATUS_AFTER_METADATA_KEY,
+    STATUS_METADATA_KEY,
     STOPPED_EARLY_NOTICE,
     TOOL_FAILED_UNEXPECTEDLY,
     TOOL_FAILURE_METADATA_KEY,
@@ -58,12 +65,18 @@ from sparkth.plugins.compose.planner import (
     TurnRouting,
     build_planner,
 )
-from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
-from sparkth.plugins.compose.planner.middleware import append_context
+from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS, get_structured_reply_tool_name
+from sparkth.plugins.compose.planner.middleware import (
+    AgentToolCallLimiter,
+    append_context,
+    end_after_invalid_structured_replies,
+    keep_an_unreadable_structured_reply,
+)
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt
+from sparkth.plugins.compose.rejected_calls import record_rejected_call
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 logger = get_logger(__name__)
@@ -113,35 +126,46 @@ def _failed_call(request: ToolCallRequest, detail: str = "") -> ToolMessage:
     return ToolMessage(text, tool_call_id=request.tool_call["id"], name=name, status="error")
 
 
-def _arguments_are_valid(request: ToolCallRequest) -> bool:
-    """Whether the model's arguments for a call fit the tool's schema.
+def _get_argument_errors_or_none(request: ToolCallRequest) -> ValidationError | None:
+    """Get how the model's arguments for a call do not fit the tool's schema.
 
-    An unknown tool name has no schema, so its call is not valid. A tool without a pydantic
-    schema validates nothing before it runs.
+    A tool without a pydantic schema validates nothing before it runs.
+
+    Args:
+        request: The call, to a tool that is bound.
+
+    Returns:
+        The errors, or None when the arguments fit.
     """
-    tool = request.tool
-    if tool is None:
-        return False
-    schema = tool.args_schema
+    schema = request.tool.args_schema if request.tool is not None else None
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
-        return True
+        return None
     try:
         schema.model_validate(request.tool_call["args"])
-    except ValidationError:
-        return False
-    return True
+    except ValidationError as error:
+        return error
+    return None
 
 
 async def _classified_tool_call(
-    request: ToolCallRequest, handler: _ToolCallHandler
+    request: ToolCallRequest, handler: _ToolCallHandler, model: AuditModelInfo
 ) -> tuple[ToolMessage | Command[Any], ToolFailureKind | None]:
-    """Run one tool call and say how it failed (None on success).
+    """Run one tool call and say how it failed.
 
-    Invalid arguments and a tool name that is not bound come back from the handler as an
-    error result, so they are a validation failure (see :func:`_rejected_call`); a tool that
-    raised is an unknown one. The model reads what a tool reported on purpose and what missing
-    settings say; of any other exception it reads only that the tool failed, and the cause is
-    logged.
+    Invalid arguments and a tool name that is not bound come back from the handler as an error result, so they are
+    a validation failure. A tool that raised is an unknown one. The model reads what a tool reported on purpose and
+    what missing settings say. Of any other exception it reads only that the tool failed, and the cause is logged.
+
+    Args:
+        request: The tool call to run.
+        handler: Runs the tool.
+        model: The model that made the call.
+
+    Returns:
+        The call's result, and how it failed or None when it did not.
+
+    Raises:
+        AuditCaptureError: A fail-closed audit write for the call could not be made.
     """
     name = request.tool_call["name"]
     try:
@@ -169,25 +193,152 @@ async def _classified_tool_call(
     if not isinstance(result, ToolMessage):
         return result, None
     if result.status == "error":
-        return _rejected_call(request, result)
+        return await _rejected_call(request, result, model)
     return result, _reported_failure(result.content)
 
 
-def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[ToolMessage, ToolFailureKind]:
+async def _rejected_call(
+    request: ToolCallRequest, rejection: ToolMessage, model: AuditModelInfo
+) -> tuple[ToolMessage, ToolFailureKind]:
     """Classify a call the agent turned into an error result without the tool's own error.
 
-    LangGraph does this for an unknown tool name, for arguments that do not fit the tool's
-    schema, and for a ``ValidationError`` the handler itself raised. Only the first two are the
-    model's to fix. The rejection text repeats the call's arguments, which can be user data, so it
-    is only logged at debug level.
+    LangGraph does this for an unknown tool name, for arguments that do not fit the tool's schema, and for a
+    ``ValidationError`` the handler itself raised. Only the first two are the model's to fix.
+    - The rejection text repeats the call's arguments, which can be user data, so it is only logged at debug level.
+    - A call rejected for its arguments is logged and recorded with where and why they did not fit, not their values.
+
+    Args:
+        request: The tool call.
+        rejection: The error result the agent made of the call.
+        model: The model that made the call.
+
+    Returns:
+        The rejection, or the failed call's result when the handler raised the error, and how the call failed.
     """
     name = request.tool_call["name"]
     logger.debug("Tool '%s' rejection: %s", name, rejection.text)
-    if _arguments_are_valid(request):
+    if request.tool is None:
+        logger.warning("Tool '%s' call was rejected", name)
+        return rejection, ToolFailureKind.VALIDATION
+    error = _get_argument_errors_or_none(request)
+    if error is None:
         logger.error("Tool '%s' raised a validation error inside its handler", name)
         return _failed_call(request), ToolFailureKind.UNKNOWN
-    logger.warning("Tool '%s' call was rejected", name)
+    logger.warning("Tool '%s' call was rejected: %s", name, get_validation_error_summary(error, MAX_REJECTION_ERRORS))
+    await record_rejected_call(name, error, model)
     return rejection, ToolFailureKind.VALIDATION
+
+
+def _get_status_values_or_none(names: list[str], args: dict[str, Any]) -> dict[str, int] | None:
+    """Get the values of a call's arguments that a tool's status names.
+
+    Args:
+        names: The arguments the status names.
+        args: The arguments of the call.
+
+    Returns:
+        The value of each name, or None when an argument is missing or is not a whole number.
+    """
+    values = {name: args.get(name) for name in names}
+    if not all(isinstance(value, int) and not isinstance(value, bool) for value in values.values()):
+        return None
+    return cast(dict[str, int], values)
+
+
+def _get_status_values_of_call_or_none(request: ToolCallRequest) -> dict[str, int] | None:
+    """Get the values of the call's arguments that any status of its tool names.
+
+    Args:
+        request: The call.
+
+    Returns:
+        The values, empty when no status names an argument, or None when the call gave a named one as no whole number.
+    """
+    metadata = (request.tool.metadata or {}) if request.tool is not None else {}
+    keys = (STATUS_METADATA_KEY, STATUS_AFTER_METADATA_KEY, STATUS_AFTER_FAILURE_METADATA_KEY)
+    names = list(dict.fromkeys(name for key in keys for name in get_status_placeholders(metadata.get(key))))
+    return _get_status_values_or_none(names, request.tool_call["args"])
+
+
+def _get_attempt(request: ToolCallRequest, values: dict[str, int]) -> int:
+    """Get the attempt a call is: one more than the calls the agent has had a result for with the same values.
+
+    A call whose arguments were rejected and a call the limit blocked have a result too. Two calls of one reply
+    have the same attempt, because neither has a result yet.
+
+    Args:
+        request: The call.
+        values: The values of the call's arguments that the tool's statuses name.
+
+    Returns:
+        The attempt, starting at 1.
+    """
+    name = request.tool_call["name"]
+    messages = request.state["messages"]
+    answered = {message.tool_call_id for message in messages if isinstance(message, ToolMessage)}
+    earlier = sum(
+        1
+        for message in messages
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+        if call["name"] == name
+        and call["id"] in answered
+        and _get_status_values_or_none(list(values), call["args"]) == values
+    )
+    return earlier + 1
+
+
+def _create_tool_start_event(request: ToolCallRequest, go: asyncio.Event) -> dict[str, Any]:
+    """Create the event that reports a call starting.
+
+    Args:
+        request: The call.
+        go: Set by the reader of the stream when the call may run.
+
+    Returns:
+        The event. A tool with a status gives it with the attempt, and with the call's values when the status names
+        any. A call whose arguments are not whole numbers where the status names them gives no status.
+    """
+    name = request.tool_call["name"]
+    event: dict[str, Any] = {"type": TurnEventType.TOOL_START, "name": name, "go": go}
+    status = (request.tool.metadata or {}).get(STATUS_METADATA_KEY) if request.tool is not None else None
+    values = _get_status_values_of_call_or_none(request) if status else None
+    if status and values is not None:
+        event |= {"status": status, "attempt": _get_attempt(request, values)}
+        if values:
+            event["status_values"] = values
+    return event
+
+
+def _create_tool_end_event(request: ToolCallRequest, failure: ToolFailureKind | None, output: str) -> dict[str, Any]:
+    """Create the event that reports a call ending.
+
+    Args:
+        request: The call.
+        failure: How the call failed, or None.
+        output: What the call returned.
+
+    Returns:
+        The event. A tool with a status for the phase after the call gives it, with the call's values when the status
+        names any. The status of a failed call also gives the attempt the next call will have.
+    """
+    event: dict[str, Any] = {
+        "type": TurnEventType.TOOL_END,
+        "name": request.tool_call["name"],
+        "failure": failure,
+        "tool_input": request.tool_call["args"],
+        "output": output,
+    }
+    key = STATUS_AFTER_METADATA_KEY if failure is None else STATUS_AFTER_FAILURE_METADATA_KEY
+    status = (request.tool.metadata or {}).get(key) if request.tool is not None else None
+    values = _get_status_values_of_call_or_none(request) if status else None
+    if status and values is not None:
+        event["status"] = status
+        if values:
+            event["status_values"] = values
+        if failure is not None:
+            event["attempt"] = _get_attempt(request, values) + 1
+    return event
 
 
 async def _chat_tool_call(
@@ -231,11 +382,11 @@ async def _chat_tool_call(
             response_metadata={AGENT_PROPOSED_CALL_METADATA_KEY: True},
         )
     go = asyncio.Event()
-    request.runtime.stream_writer({"type": TurnEventType.TOOL_START, "name": name, "go": go})
+    request.runtime.stream_writer(_create_tool_start_event(request, go))
     await go.wait()
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
-        result, failure = await _classified_tool_call(request, handler)
+        result, failure = await _classified_tool_call(request, handler, model)
     if on_tool_finished is not None:
         on_tool_finished(name, failure)
     if failure is not None and isinstance(result, ToolMessage):
@@ -243,10 +394,7 @@ async def _chat_tool_call(
     if is_approved and isinstance(result, ToolMessage):
         result.response_metadata[APPROVED_CALL_METADATA_KEY] = True
     output = result.text if isinstance(result, ToolMessage) else ""
-    arguments = request.tool_call["args"]
-    request.runtime.stream_writer(
-        {"type": TurnEventType.TOOL_END, "name": name, "failure": failure, "tool_input": arguments, "output": output}
-    )
+    request.runtime.stream_writer(_create_tool_end_event(request, failure, output))
     return result
 
 
@@ -263,8 +411,9 @@ def truncate_calls_at_first_approval_required(
     Returns:
         The reply with the calls after that one left out, or None when it has none to leave out.
     """
-    reply = state["messages"][-1]
-    if not isinstance(reply, AIMessage):
+    # The reply that gives a structured reply is followed by the result of that call.
+    reply = next((message for message in reversed(state["messages"]) if isinstance(message, AIMessage)), None)
+    if reply is None:
         return None
     for position, call in enumerate(reply.tool_calls, start=1):
         if call["name"] in tools_requiring_approval and position < len(reply.tool_calls):
@@ -325,6 +474,7 @@ def _end_after_a_block(limit: int, state: ToolCallLimitState[Any], runtime: Runt
     answer in it. This hook runs before the limiter for the same reply, so it sees the counts
     from before that reply.
     """
+    # A structured reply by a tool call ends on that call's result, so a reply that gives it is not read here.
     reply = state["messages"][-1]
     counted = sum(state.get("run_tool_call_count", {}).values())
     if counted <= limit or not (isinstance(reply, AIMessage) and reply.tool_calls):
@@ -341,7 +491,7 @@ def _update_events(node: str, update: dict[str, Any] | None, max_tool_executions
     logged.
     """
     messages = (update or {}).get("messages", [])
-    if node == f"{ToolCallLimitMiddleware.__name__}.after_model" and messages:
+    if node == f"{AgentToolCallLimiter.__name__}.after_model" and messages:
         logger.warning("Tool call limit (%s) reached; blocked %d call(s)", max_tool_executions, len(messages))
         return [{"type": TurnEventType.LIMIT_REACHED}]
     if node not in ("model", f"{_END_HOOK}.after_model"):
@@ -432,6 +582,56 @@ class _TurnText:
         return ["\n\n", *texts] if texts and self._shown else texts
 
 
+def _create_response_format(
+    structured_reply_schema: type[BaseModel] | None, is_native: bool
+) -> ProviderStrategy[BaseModel] | ToolStrategy[BaseModel] | None:
+    """Create how an agent's model is asked for its structured reply, if it has one.
+
+    Never a raw schema: LangChain would pick the provider's native output schema on some models and a tool call on
+    others. Anthropic refuses a native schema with many optional properties ("Schema is too complex."), and most
+    Claude 5 models refuse the forced tool call, so the provider says which way the reply is asked for.
+
+    Args:
+        structured_reply_schema: The shape of the agent's structured reply, if it has one.
+        is_native: Whether the provider gives the structured reply natively as text, instead of by a tool call.
+
+    Returns:
+        The native output with every property required, a tool call, or None for an agent without a structured reply.
+    """
+    if structured_reply_schema is None:
+        return None
+    return create_structured_reply_format(structured_reply_schema, is_native)
+
+
+def _create_structured_reply_middleware(
+    structured_reply_schema: type[BaseModel] | None, is_native: bool
+) -> list[AgentMiddleware[Any, Any, Any]]:
+    """Create the middleware that handles the model's replies that are not valid structured replies.
+
+    Args:
+        structured_reply_schema: The shape of the agent's structured reply, if it has one.
+        is_native: Whether the provider gives the structured reply natively as text, instead of by a tool call.
+
+    Returns:
+        - A native reply: a hook that asks the model again for a reply that cannot be read, and ends the run without
+          a structured reply once the attempts are used up.
+        - A tool call reply: a hook that ends the run after too many invalid replies.
+        - An agent without a structured reply: no middleware.
+    """
+    if structured_reply_schema is None:
+        return []
+    if is_native:
+        asker = wrap_model_call(name="keep_an_unreadable_structured_reply")(
+            partial(keep_an_unreadable_structured_reply, MAX_STRUCTURED_REPLY_ATTEMPTS)
+        )
+        return [asker]
+    tool_name = get_structured_reply_tool_name(structured_reply_schema)
+    ender = after_model(can_jump_to=["end"], name="end_after_invalid_structured_replies")(
+        partial(end_after_invalid_structured_replies, tool_name, MAX_STRUCTURED_REPLY_ATTEMPTS)
+    )
+    return [ender]
+
+
 def build_turn_agent(
     llm: BaseChatModel,
     tools: Sequence[BaseTool],
@@ -441,6 +641,7 @@ def build_turn_agent(
     name: str,
     context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
+    structured_reply_is_native: bool = False,
     approved_call: AgentProposedCall | None = None,
     on_tool_finished: OnToolFinished | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
@@ -450,18 +651,22 @@ def build_turn_agent(
     end on the agent's stream (see :func:`_chat_tool_call`). Calls past ``max_tool_executions``
     are blocked and the model is told to answer instead; a model that asks for tools again after
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
-    run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
-    model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
-    structured reply can report its step's outcome and return the author's message to the planner.
-    The run ends at the agent's first call to a tool that requires approval, and the calls after it in
-    the same reply are left out. ``approved_call`` is the call the author approved. It runs once, before
-    the model is first asked.
+    run's context is the :class:`AuditModelInfo` of the model the turn runs on. Each of its model
+    calls reads ``context`` on its last user message. Next to ``tools``, an agent without a structured
+    reply can report its step's outcome and return the author's message to the planner. The run ends at
+    the agent's first call to a tool that requires approval, and the calls after it in the same reply
+    are left out. ``approved_call`` is the call the author approved. It runs once, before the model is
+    first asked.
+
+    With ``structured_reply_schema``, the agent ends with a structured reply of that shape. The reply is
+    the model's own text when ``structured_reply_is_native``, and a tool call that is not counted against
+    ``max_tool_executions`` otherwise. A model that keeps giving a reply that is not valid ends the run
+    without one.
 
     Args:
         on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
     """
-    limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
+    limiter = AgentToolCallLimiter(max_tool_executions, structured_reply_schema)
     # The hook is listed after the limiter so that it runs first for each reply.
     ender = after_model(can_jump_to=["end"], name=_END_HOOK, state_schema=ToolCallLimitState)(
         partial(_end_after_a_block, max_tool_executions)
@@ -486,6 +691,7 @@ def build_turn_agent(
         ender,
         trimmer,
         append_context(context),
+        *_create_structured_reply_middleware(structured_reply_schema, structured_reply_is_native),
     ]
     return create_agent(
         llm,
@@ -493,7 +699,7 @@ def build_turn_agent(
         [*tools] if structured_reply_schema is not None else [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
-        response_format=structured_reply_schema,
+        response_format=_create_response_format(structured_reply_schema, structured_reply_is_native),
         context_schema=AuditModelInfo,
         name=name,
     )
@@ -540,6 +746,7 @@ def _planner_for_turn(
                     name=agent.name,
                     context=planner_setup.context,
                     structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
+                    structured_reply_is_native=provider.supports_native_structured_reply,
                     approved_call=(
                         planner_setup.approved_call if agent.name == planner_setup.agent_in_progress else None
                     ),
@@ -767,9 +974,13 @@ async def stream_turn(
                                                — how a step stands once its agent has replied, with
                                                  ``agent_proposed_call`` when a call waits for approval
       {"type": "token",     "content": str}   — text to display
-      {"type": "tool_start","name": str}       — tool execution beginning
+      {"type": "tool_start","name": str}       — tool execution beginning, with ``status`` and ``attempt`` when the
+                                                 tool has a status for the author, and ``status_values`` when the
+                                                 status names the call's arguments
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
-                                               — tool execution finished, and how it failed
+                                               — tool execution finished, and how it failed, with ``status`` and
+                                                 ``status_values`` when the tool has a status for the phase after it,
+                                                 and ``attempt`` when that call failed
       {"type": "structured_reply", "agent": str, "reply": BaseModel}
                                                — the reply of an agent with a ``structured_reply``,
                                                  which the author never reads
@@ -793,4 +1004,9 @@ async def stream_turn(
                 ):
                     yield event
                 case TurnEventType.TOOL_END:
-                    yield {"type": TurnEventType.TOOL_END, "name": event["name"], "failure": event["failure"]}
+                    yield {
+                        "type": TurnEventType.TOOL_END,
+                        "name": event["name"],
+                        "failure": event["failure"],
+                        **{key: event[key] for key in ("status", "status_values", "attempt") if key in event},
+                    }

@@ -184,6 +184,7 @@ PLUGINS = [
     "sparkth.plugins.moodle.plugin:MoodlePlugin",
     "sparkth.plugins.pxc.plugin:PxcPlugin",
     "sparkth.plugins.rag.plugin:RagPlugin",
+    "sparkth.plugins.storyboard.plugin:StoryboardPlugin",
 ]
 
 

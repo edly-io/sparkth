@@ -24,3 +24,15 @@ apply the change:
 ```bash
 make backend.up.dev
 ```
+
+## Google Cloud
+
+Sparkth reaches a user's Google account through one Google OAuth client. Its `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` are set in `.env.local`, and the client belongs to a project in Google Cloud. Enable these
+two APIs on that project (APIs & Services > Library):
+
+- **Google Drive API**: lists and downloads the files a user connects.
+- **Google Docs API**: reads the documents an author links as a storyboard, a Google Doc that describes a course
+  to build.
+
+Without the Google Docs API, Sparkth reports a linked storyboard as unreadable.

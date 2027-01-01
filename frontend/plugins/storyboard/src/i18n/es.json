@@ -1,0 +1,48 @@
+{
+  "storyboard": {
+    "picker": {
+      "title": "Crear desde un guion gráfico",
+      "description": "Pega los enlaces de tus guiones gráficos de Google Docs, uno por línea.",
+      "links": "Enlaces de guiones gráficos",
+      "attach": "Adjuntar",
+      "attaching": "Adjuntando…",
+      "attached": "Adjuntos: {names}",
+      "cancel": "Cancelar",
+      "failed": "No se pudieron adjuntar los enlaces. Inténtalo de nuevo."
+    },
+    "attach": {
+      "errors": {
+        "notRecognised": "Sparkth no puede leer este enlace. Puede leer enlaces de: {readers}.",
+        "sourceNotConnected": "Conecta {source} para adjuntar este enlace.",
+        "notReadable": "Sparkth no puede leer este enlace de {source}. Comprueba que tienes acceso a él.",
+        "formatNotSupported": "Este enlace no es un archivo de {source}, por lo que Sparkth no puede leerlo. Guarda una copia en formato {source} y pega el nuevo enlace.",
+        "notRecognisedNoReaders": "Sparkth no puede leer este enlace.",
+        "sourceNotConnectedNoSource": "Conecta el origen de este enlace para adjuntarlo.",
+        "notReadableNoSource": "Sparkth no puede leer este enlace. Comprueba que tienes acceso a él.",
+        "formatNotSupportedNoSource": "Sparkth no puede leer este tipo de archivo. Guarda una copia en un formato que pueda leer y pega el nuevo enlace."
+      }
+    },
+    "summary": {
+      "title": "Curso",
+      "destination": "Se crea en {lms}",
+      "run": "Edición {run}",
+      "modules": "{count, plural, one {# módulo} other {# módulos}}",
+      "progress": "{written} de {count} módulos escritos",
+      "studioLink": "Abrir en Studio",
+      "opensInNewTab": "(se abre en una pestaña nueva)",
+      "questionsTitle": "Sparkth necesita tus respuestas para continuar",
+      "reviewTitle": "Para revisar más tarde",
+      "courseGroup": "Ajustes del curso y material inicial",
+      "moduleGroup": "Módulo {number}: {title}",
+      "moduleGroupUntitled": "Módulo {number}",
+      "stale": "Los guiones gráficos cambiaron mientras se creaba el curso. Los módulos escritos hasta ahora están en Studio.",
+      "notCreated": "{count, plural, one {# parte no se creó: {titles}} other {# partes no se crearon: {titles}}}",
+      "differs": "{count, plural, one {# parte fue modificada por Studio: {titles}} other {# partes fueron modificadas por Studio: {titles}}}",
+      "notVerified": "{count, plural, one {# parte no se pudo verificar: {titles}} other {# partes no se pudieron verificar: {titles}}}",
+      "partKind": "{kind, select, section {Sección} subsection {Subsección} unit {Unidad} text {Texto} video {Vídeo} problem {Problema} course_details {Detalles del curso} grading_policy {Política de calificación} other {Parte}}",
+      "partInUnit": "{part} en {unit}",
+      "loading": "Cargando el curso…",
+      "failed": "No se pudo cargar el curso."
+    }
+  }
+}

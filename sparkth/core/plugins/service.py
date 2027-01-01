@@ -19,6 +19,7 @@ from sparkth.core.plugins.exceptions import (
     PluginDisabledError,
     PluginNotConfiguredError,
 )
+from sparkth.core.plugins.types import PluginAccess
 from sparkth.core.plugins.widgets import secret_field_names
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
@@ -33,6 +34,7 @@ from sparkth.lib.audit.events import (
 from sparkth.lib.auth import current_user_id, get_current_user
 from sparkth.lib.config import get_plugin_adapter, get_plugin_config_schema
 from sparkth.lib.db import get_async_session, session_scope
+from sparkth.lib.exceptions.auth import NoAuthenticatedUser
 from sparkth.lib.frontend import get_plugin_display_info
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
@@ -101,6 +103,34 @@ async def get_allowed_plugin_names(user: User, session: AsyncSession) -> set[str
     accessible_scope_objects = await get_accessible_scope_role_assignments(user, PLUGIN_USE, PLUGIN, session)
     # A plugin's name is its scope object id.
     return get_scope_object_ids(accessible_scope_objects)
+
+
+async def get_caller_plugin_access(session: AsyncSession) -> PluginAccess:
+    """Get the plugins the current caller has switched off and the plugins they may use.
+
+    - With no authenticated user bound, only the system-wide switch applies and every plugin is allowed.
+    - A bound user with no user row may use no plugin.
+
+    Args:
+        session: The async database session to read through.
+
+    Returns:
+        The caller's plugin access.
+    """
+    try:
+        user_id = current_user_id()
+    except NoAuthenticatedUser:
+        logger.info("No authenticated user; applying only the system-wide plugin switch")
+        return PluginAccess(frozenset(await disabled_plugin_names(None, session)), None)
+    user = await session.get(User, user_id)
+    if user is None:
+        logger.warning("User %s no longer exists; allowing no plugin", user_id)
+        return PluginAccess(frozenset(await disabled_plugin_names(user_id, session)), frozenset())
+    allowed_plugins = await get_allowed_plugin_names(user, session)
+    return PluginAccess(
+        frozenset(await disabled_plugin_names(user_id, session)),
+        None if allowed_plugins is None else frozenset(allowed_plugins),
+    )
 
 
 async def load_plugin_config[ConfigT: PluginConfig](plugin_name: str, config_class: type[ConfigT]) -> ConfigT:

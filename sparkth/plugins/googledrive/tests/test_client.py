@@ -11,11 +11,15 @@ from sparkth.plugins.googledrive.exceptions import GoogleDriveAPIError
 
 
 def _mock_aiohttp_response(
-    status: int = 200, json_data: dict[str, Any] | None = None, content: bytes = b""
+    status: int = 200,
+    json_data: dict[str, Any] | None = None,
+    content: bytes = b"",
+    headers: dict[str, str] | None = None,
 ) -> AsyncMock:
     """Create a mock aiohttp response."""
     response = AsyncMock()
     response.status = status
+    response.headers = headers or {}
     response.json = AsyncMock(return_value=json_data or {})
     response.text = AsyncMock(return_value=str(json_data or ""))
     response.read = AsyncMock(return_value=content)
@@ -275,3 +279,101 @@ class TestGoogleDriveClientSearch:
         assert result[0]["name"] == "report.pdf"
         params = session.request.call_args[1]["params"]
         assert "name contains 'report'" in params["q"]
+
+
+class TestGoogleDriveClientDocuments:
+    """Reading a Google Doc through the Docs API and downloading its images."""
+
+    @pytest.mark.asyncio
+    async def test_a_document_is_read_with_its_tabs_and_suggestions_inline(self) -> None:
+        """The request names the document, asks for its tabs and shows suggestions inline."""
+        document = {"documentId": "doc1", "revisionId": "rev1", "tabs": []}
+        session = _mock_session()
+        session.request.return_value = _mock_aiohttp_response(json_data=document)
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        result = await client.get_document("doc1")
+
+        assert result == document
+        call_args = session.request.call_args
+        assert call_args[0][0] == "GET"
+        assert call_args[0][1] == f"{GoogleDriveClient.DOCS_URL}/doc1"
+        assert call_args[1]["params"] == {"includeTabsContent": "true", "suggestionsViewMode": "SUGGESTIONS_INLINE"}
+
+    @pytest.mark.asyncio
+    async def test_reading_a_document_it_cannot_open_raises_the_api_error(self) -> None:
+        """A 404 from the Docs API surfaces as the client's API error with the same status."""
+        session = _mock_session()
+        session.request.return_value = _mock_aiohttp_response(status=404, json_data={"error": {"message": "Not found"}})
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        with pytest.raises(GoogleDriveAPIError) as error:
+            await client.get_document("doc1")
+
+        assert error.value.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_a_document_id_with_a_path_in_it_is_refused_without_a_request(self) -> None:
+        """An id that is not a Drive id never reaches the URL."""
+        session = _mock_session()
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        with pytest.raises(ValueError):
+            await client.get_document("../files")
+
+        session.request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_an_image_is_downloaded_with_its_content_type(self) -> None:
+        """The bytes come back with the content type stripped of its parameters."""
+        session = _mock_session()
+        session.get.return_value = _mock_aiohttp_response(
+            content=b"png-bytes", headers={"Content-Type": "image/png; charset=x"}
+        )
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        result = await client.download_image("https://lh3.googleusercontent.com/fixture-1")
+
+        assert result == (b"png-bytes", "image/png")
+        call_args = session.get.call_args
+        assert call_args[0][0] == "https://lh3.googleusercontent.com/fixture-1"
+        assert call_args[1]["headers"]["Authorization"] == "Bearer fake_token"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://evil.example/x.png",
+            "http://lh3.googleusercontent.com/x.png",
+            "https://googleusercontent.com.evil.example/x.png",
+            "https://evilgoogleusercontent.com/x.png",
+        ],
+    )
+    async def test_an_image_outside_google_is_refused_without_a_request(self, url: str) -> None:
+        """The token is never sent to a URL that is not an https googleusercontent host."""
+        session = _mock_session()
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        with pytest.raises(GoogleDriveAPIError) as error:
+            await client.download_image(url)
+
+        assert error.value.status_code == 400
+        session.get.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_an_image_the_api_refuses_raises_the_api_error(self) -> None:
+        """An HTTP error on the download raises the client's API error with its status."""
+        session = _mock_session()
+        session.get.return_value = _mock_aiohttp_response(status=403, json_data={"error": {"message": "Denied"}})
+        client = GoogleDriveClient("fake_token")
+        client.session = session
+
+        with pytest.raises(GoogleDriveAPIError) as error:
+            await client.download_image("https://lh3.googleusercontent.com/fixture-1")
+
+        assert error.value.status_code == 403

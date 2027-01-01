@@ -1,13 +1,26 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AssistantMessage } from "@/plugins/compose/src/components/ui/messages/AssistantMessage";
+import {
+  clearProposedCallViews,
+  createProposedCallMarkdown,
+  registerProposedCallView,
+  TEST_PLUGIN,
+  usablePlugins,
+} from "@/plugins/compose/tests/helpers";
 import composeEn from "@/plugins/compose/src/i18n/en.json";
+import { NextIntlClientProvider } from "next-intl";
 import { renderWithIntl } from "@/lib/testing/intl";
 import type { ChatMessage } from "@/plugins/compose/src/types";
 
+vi.mock("@/lib/plugins/context", async () =>
+  (await import("@/plugins/compose/tests/helpers")).createPluginContextMock(),
+);
+
 const defaultProps = {
   onOptionCheck: vi.fn(),
+  onAnswer: vi.fn(),
   isLatest: true,
 };
 
@@ -379,6 +392,42 @@ describe("AssistantMessage — the running step without a plan", () => {
     expect(screen.queryByText(composeEn.compose.working)).not.toBeInTheDocument();
   });
 
+  describe("how long the step has run", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("says nothing in the first minute", () => {
+      vi.useFakeTimers();
+      renderMessage({ content: "", isTyping: true, stepLabel: "Checking the plan…" });
+      act(() => vi.advanceTimersByTime(50_000));
+      expect(screen.getByRole("status")).toHaveTextContent(/^Checking the plan…$/);
+    });
+
+    it("counts the minutes beside the status, whatever the status says", () => {
+      vi.useFakeTimers();
+      const { rerender } = renderMessage({
+        content: "",
+        isTyping: true,
+        stepLabel: "Checking the plan…",
+      });
+      act(() => vi.advanceTimersByTime(4 * 60_000 + 5_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Checking the plan… · 4 min");
+
+      rerender(
+        <NextIntlClientProvider
+          locale="en"
+          timeZone="UTC"
+          messages={{ compose: composeEn.compose }}
+        >
+          <AssistantMessage
+            message={makeMessage({ content: "", isTyping: true, stepLabel: "Fixing the plan…" })}
+            {...defaultProps}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Fixing the plan… · 4 min");
+    });
+  });
+
   it("shows no plan for a reply without one", () => {
     renderMessage({ content: "Here is the lesson." });
     expect(
@@ -414,8 +463,9 @@ describe("AssistantMessage — files not used in full", () => {
 
 describe("AssistantMessage — proposed call", () => {
   const question =
-    'Shall I make this change?\n\n```proposed-call delete_page\n{\n  "page_url": "intro"\n}\n```\n\n' +
-    "```options single\nConfirm\nCancel\n```";
+    "Shall I make this change?\n\n" +
+    createProposedCallMarkdown("delete_page", '{\n  "page_url": "intro"\n}') +
+    "\n\n```options single\nConfirm\nCancel\n```";
 
   it("collapses a proposed call under its tool's name", () => {
     renderMessage({ content: question });
@@ -431,5 +481,110 @@ describe("AssistantMessage — proposed call", () => {
     renderMessage({ content: "```python\nprint(1)\n```" });
 
     expect(screen.getByText("print(1)").closest("details")).toBeNull();
+  });
+
+  describe("with a view for the tool", () => {
+    afterEach(clearProposedCallViews);
+    const registerView = (answersForItself: boolean, toolName = "delete_page") =>
+      registerProposedCallView({
+        toolName,
+        load: async () => ({ default: () => <p>delete page view</p> }),
+        answersForItself,
+      });
+
+    it("hides the reply's options when the proposed call's view answers for itself", async () => {
+      registerView(true);
+      renderMessage({ content: question });
+
+      expect(await screen.findByText("delete page view")).toBeInTheDocument();
+      expect(screen.queryByRole("radio", { name: "Confirm" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the reply's options when the proposed call's view does not answer for itself", async () => {
+      registerView(false);
+      renderMessage({ content: question });
+
+      expect(await screen.findByText("delete page view")).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+    });
+
+    it("keeps the reply's options for a proposed call without a view", () => {
+      renderMessage({ content: question });
+
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+    });
+
+    it("keeps the reply's options when the view's plugin is switched off", () => {
+      registerView(true);
+      usablePlugins.delete(TEST_PLUGIN);
+      renderMessage({ content: question });
+
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+    });
+
+    it("keeps the reply's options when the proposed call's arguments are not a JSON object", () => {
+      registerView(true);
+      renderMessage({ content: question.replace('{\n  "page_url": "intro"\n}', "not json") });
+
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+    });
+
+    describe("the answer the view is given", () => {
+      const showAnswer = ({ answer }: { answer?: string }) => (
+        <p>{`answer: ${answer ?? "none"}`}</p>
+      );
+      const registerAnswerView = () =>
+        registerProposedCallView({
+          toolName: "delete_page",
+          load: async () => ({ default: showAnswer }),
+          answersForItself: true,
+        });
+
+      it("is the option the author chose once they replied", async () => {
+        registerAnswerView();
+        renderWithIntl(
+          <AssistantMessage
+            message={makeMessage({ content: question })}
+            {...defaultProps}
+            reply={"Cancel"}
+          />,
+          { compose: composeEn.compose },
+        );
+
+        expect(await screen.findByText("answer: Cancel")).toBeInTheDocument();
+      });
+
+      it("is absent while the author has not replied", async () => {
+        registerAnswerView();
+        renderMessage({ content: question });
+
+        expect(await screen.findByText("answer: none")).toBeInTheDocument();
+      });
+    });
+
+    it("keeps the reply's options when the view fails to load", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      registerProposedCallView({
+        toolName: "delete_page",
+        load: () => Promise.reject(new Error("chunk")),
+        answersForItself: true,
+      });
+      renderMessage({ content: question });
+
+      expect(await screen.findByText("delete_page")).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+      vi.restoreAllMocks();
+    });
+
+    it("keeps the reply's options while the view loads", () => {
+      registerProposedCallView({
+        toolName: "delete_page",
+        load: () => new Promise(() => {}),
+        answersForItself: true,
+      });
+      renderMessage({ content: question });
+
+      expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
+    });
   });
 });

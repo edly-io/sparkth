@@ -24,6 +24,7 @@ from sparkth.plugins.compose.planner.middleware import (
     append_context,
     ask_for_approval,
     end_turn_after_failed_step,
+    end_turn_on_call_after_failed_step,
     enforce_plan,
     enforce_rejected_call_limit,
     enforce_step_limit,
@@ -126,6 +127,7 @@ def build_planner(
         # Outside the plan's checks, so a call they reject is recorded too.
         record_denied_agent_calls,
         enforce_plan(existing_plan),
+        end_turn_on_call_after_failed_step,
         append_context(context),
     ]
     if existing_plan is not None:

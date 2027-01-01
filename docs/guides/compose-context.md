@@ -62,8 +62,10 @@ A user attaches a course book and writes "Write a quiz about chapter 2".
 
 ## Which documents the planner sees
 
-The planner gets the id and the name of every document attached to the chat, but not its text. The status of a document
-decides whether it can be used:
+The planner gets the id, the name and the source of every document attached to the chat, but not its text. The source
+is the kind of attachment the document came from, such as `storyboard`, and is left out when the document has none.
+Documents with source `storyboard` are storyboards: course plans read whole by the storyboard agent, never ingested
+(see [Storyboards](storyboards.md)). The status of a document decides whether it can be used:
 
 | Status       | Meaning                        | Listed for the planner | Can be read |
 |--------------|--------------------------------|------------------------|-------------|

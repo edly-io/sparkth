@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -59,7 +59,8 @@ class XBlockPayload(BaseModel):
 class ProblemOrHtmlArgs(BaseModel):
     course_id: str
     unit_locator: str
-    kind: Component | None = None
+    # Never an open response: a bare block holds ORA's sample content, so only the course writer creates one.
+    kind: Literal[Component.PROBLEM, Component.HTML, Component.DRAG_AND_DROP] | None = None
     display_name: str | None = None
     data: str | None = None
     metadata: dict[str, Any] | None = None

@@ -143,7 +143,7 @@ class TestARagStep:
         selection = {
             "documents": [{"document_id": document_id, "sections": [{"chapter": "Cells", "section": "Nucleus"}]}]
         }
-        provider = MagicMock(model="gpt-4o")
+        provider = MagicMock(model="gpt-4o", supports_native_structured_reply=False)
         provider.create_llm.return_value = ScriptedChatModel(
             messages=iter([AIMessage("", tool_calls=[{"name": "SectionSelection", "args": selection, "id": "s"}])]),
             disable_streaming=True,

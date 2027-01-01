@@ -21,8 +21,8 @@ def _stored(role: str, content: str) -> Message:
     return Message(conversation_id=1, role=role, content=content)
 
 
-def _document(document_id: int, name: str) -> Document:
-    return Document(id=document_id, user_id=1, name=name, status=DocumentStatus.READY)
+def _document(document_id: int, name: str, source: str | None = None) -> Document:
+    return Document(id=document_id, user_id=1, name=name, status=DocumentStatus.READY, source=source)
 
 
 class TestHistoryAndCurrentTurns:
@@ -64,6 +64,16 @@ class TestTheAttachedDocuments:
             f"<conversation_context>\n{ATTACHED_DOCUMENTS_HEADING}\n- 1: a.pdf\n- 2: b.pdf\n</conversation_context>",
             "summarise them",
         ]
+
+    def test_attached_documents_are_listed_with_their_source(self) -> None:
+        documents = [_document(12, "Module 1 storyboard", "storyboard"), _document(13, "notes.pdf")]
+
+        messages = assemble_provider_messages(_request("hello"), [], documents)
+
+        assert "- 12: Module 1 storyboard (storyboard)\n- 13: notes.pdf\n" in messages[0]["content"]
+
+    def test_the_heading_says_what_the_text_in_parentheses_is(self) -> None:
+        assert "with the source in parentheses when it has one" in ATTACHED_DOCUMENTS_HEADING
 
     def test_a_conversation_with_none_lists_nothing(self) -> None:
         messages = assemble_provider_messages(_request("hello"), [], [])

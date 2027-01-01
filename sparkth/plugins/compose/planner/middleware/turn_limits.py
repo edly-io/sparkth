@@ -6,7 +6,7 @@ straight to the agent working on a step in progress."""
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -16,7 +16,7 @@ from langchain.agents.middleware import (
     before_agent,
     before_model,
 )
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from sparkth.lib.audit.events import AuditModelInfo
@@ -36,6 +36,7 @@ from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
 from sparkth.plugins.compose.planner.types import AgentProposedCall, ExistingPlan, PlannedStep, StepResult
+from sparkth.plugins.compose.translation import get_filled_translation
 
 logger = get_logger(__name__)
 
@@ -256,7 +257,9 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
 def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
     """End the turn as it stands when the latest step failed.
 
-    A failed step whose agent wrote nothing to the author ends the turn with a notice.
+    - A failed step whose agent wrote to the author ends the turn at that reply.
+    - A failed step whose agent wrote nothing to the author ends the turn with a notice.
+    - A failed step whose reply is data for the planner leaves the planner to answer the author from it.
 
     Args:
         state: the planner's conversation so far
@@ -268,10 +271,45 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
     just_ran = get_step_results(state["messages"][-1:])
     if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
+    result = just_ran[0].artifact
+    if result.reply_is_data and result.reply:
+        logger.info("The step of '%s' could not be done; the planner answers from what it left", just_ran[0].name)
+        return None
     logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
-    if just_ran[0].artifact.reply:
+    if result.reply:
         return {"jump_to": "end"}
     return {"jump_to": "end", "messages": [AIMessage(content=gettext(STEP_NOT_FINISHED_NOTICE))]}
+
+
+@after_model(can_jump_to=["end"], name="end_turn_on_call_after_failed_step")
+def end_turn_on_call_after_failed_step(
+    state: AgentState[Any], runtime: Runtime[AuditModelInfo]
+) -> dict[str, Any] | None:
+    """Block the call the planner makes after a step that failed, and end the turn on its text.
+
+    - A reply with no call is left as it is.
+    - A reply with a call is replaced by its text, so no step runs, and the turn ends on that text.
+    - A reply with a call and no text ends the turn with a notice.
+
+    Args:
+        state: The planner's conversation so far, ending with the planner's reply.
+        runtime: The planner's run.
+
+    Returns:
+        The removal of the reply, a new message with its text, and a jump to the end of the turn, or None when there
+        is nothing to block.
+    """
+    *earlier, reply = state["messages"]
+    if not (isinstance(reply, AIMessage) and reply.tool_calls):
+        return None
+    just_ran = get_step_results(earlier[-1:])
+    if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
+        return None
+    logger.warning("Planner asked for a call after the step of '%s' failed; the turn ends there", just_ran[0].name)
+    text = with_calls(reply, []).text.strip() or gettext(STEP_NOT_FINISHED_NOTICE)
+    # A new message replaces the reply: the stream drops a message whose id it has already seen, and the text of
+    # a reply that called a tool is held back.
+    return {"jump_to": "end", "messages": [RemoveMessage(id=cast(str, reply.id)), AIMessage(content=text)]}
 
 
 def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: ExistingPlan) -> int | None:
@@ -338,8 +376,9 @@ def notify_author_of_waiting_plan(existing_plan: ExistingPlan) -> AgentMiddlewar
         if number is None:
             return None
         logger.info("The existing plan waits at step %d; the author is notified", number)
-        notice = gettext(PLAN_WAITING_NOTICE).format(
-            number=number, total=len(existing_plan.steps), task=existing_plan.steps[number - 1].task
+        notice = get_filled_translation(
+            PLAN_WAITING_NOTICE,
+            {"number": number, "total": len(existing_plan.steps), "task": existing_plan.steps[number - 1].task},
         )
         return {"messages": [AIMessage(content=notice)]}
 

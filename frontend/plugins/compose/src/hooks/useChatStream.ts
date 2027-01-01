@@ -377,6 +377,8 @@ export function useChatStream({
           stream: true,
           temperature: 0.7,
           turn_id: turnId,
+          // Tells the server which zone to read a date without one in.
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),
         });
 

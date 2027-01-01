@@ -6,7 +6,9 @@ from sparkth.lib.frontend import (
     plugin_has_frontend,
 )
 from sparkth.lib.mcp.hooks import MCP_TOOLS
+from sparkth.lib.plugins import PluginAccess
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
+from sparkth.plugins.moodle.agent import MOODLE_AGENT
 from sparkth.plugins.moodle.plugin import MoodlePlugin
 
 
@@ -38,4 +40,8 @@ def test_gives_compose_an_agent_with_its_tools() -> None:
 def test_its_agent_is_offered_once_after_a_second_construction() -> None:
     first, second = MoodlePlugin(), MoodlePlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
 
-    assert [agent.name for agent in enabled_agents(set(), None)].count("moodle") == 1
+    assert [agent.name for agent in enabled_agents(PluginAccess(frozenset(), None))].count("moodle") == 1
+
+
+def test_its_agent_leaves_storyboards_to_another_agent() -> None:
+    assert "build or change a course from documents listed with source storyboard" in MOODLE_AGENT.description

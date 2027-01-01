@@ -6,8 +6,9 @@ from sparkth.lib.hooks import (
     KeyedItemHook,
     PluginCollectionHook,
     PluginHook,
+    get_permitted_items,
 )
-from sparkth.lib.plugins import SparkthPlugin
+from sparkth.lib.plugins import PluginAccess, SparkthPlugin
 
 
 def _plugin(name: str) -> SparkthPlugin:
@@ -154,3 +155,43 @@ def test_keyed_item_hook_iter_values_is_empty_when_unused() -> None:
     hook = _keyed_hook()
 
     assert list(hook.iter_values()) == []
+
+
+def test_permitted_items_leave_out_a_switched_off_plugin() -> None:
+    hook: PluginHook[str] = PluginHook()
+    alpha, beta = _plugin("alpha"), _plugin("beta")
+    hook.add_item(alpha, "alpha item")
+    hook.add_item(beta, "beta item")
+
+    assert get_permitted_items(hook, PluginAccess(frozenset({"alpha"}), None)) == ["beta item"]
+
+
+def test_permitted_items_leave_out_a_plugin_the_caller_may_not_use() -> None:
+    hook: PluginHook[str] = PluginHook()
+    alpha, beta = _plugin("alpha"), _plugin("beta")
+    hook.add_item(alpha, "alpha item")
+    hook.add_item(beta, "beta item")
+
+    assert get_permitted_items(hook, PluginAccess(frozenset(), frozenset({"alpha"}))) == ["alpha item"]
+
+
+def test_permitted_items_keep_every_item_of_a_collection_hook_in_plugin_order() -> None:
+    hook: PluginCollectionHook[str] = PluginCollectionHook()
+    alpha, beta = _plugin("alpha"), _plugin("beta")
+    hook.add_items(beta, ["beta 1", "beta 2"])
+    hook.add_item(alpha, "alpha 1")
+
+    assert get_permitted_items(hook, PluginAccess(frozenset(), None)) == ["alpha 1", "beta 1", "beta 2"]
+
+
+def test_permitted_items_keep_the_first_of_equal_items_by_equality() -> None:
+    hook: PluginCollectionHook[list[int]] = PluginCollectionHook()
+    alpha, beta = _plugin("alpha"), _plugin("beta")
+    first, equal, other = [1], [1], [2]
+    hook.add_items(alpha, [first, other])
+    hook.add_item(beta, equal)
+
+    permitted = get_permitted_items(hook, PluginAccess(frozenset(), None))
+
+    assert permitted == [[1], [2]]
+    assert permitted[0] is first

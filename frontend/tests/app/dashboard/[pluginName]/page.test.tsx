@@ -5,6 +5,7 @@ import { registerPlugin, unregisterPlugin } from "@/core/plugins/registry";
 
 afterEach(() => {
   unregisterPlugin("exampleplugin");
+  unregisterPlugin("pageless-plugin");
 });
 
 describe("generateStaticParams", () => {
@@ -15,5 +16,11 @@ describe("generateStaticParams", () => {
     });
 
     expect(generateStaticParams()).toContainEqual({ pluginName: "exampleplugin" });
+  });
+
+  it("builds no page for a plugin without one", () => {
+    registerPlugin({ name: "pageless-plugin" });
+
+    expect(generateStaticParams()).not.toContainEqual({ pluginName: "pageless-plugin" });
   });
 });

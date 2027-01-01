@@ -1,11 +1,16 @@
 import { AlertCircle, Bot } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useMemo, useState } from "react";
 import { Card } from "@/lib/components/ui/Card";
 import { ChatMessage, PlanSnapshot, StreamStatusPhase } from "@/plugins/compose/src/types";
 import { RESTORED_STREAM_ID } from "@/plugins/compose/src/hooks/useChatStream";
 import { OptionsPrompt } from "@/plugins/compose/src/components/ui/messages/OptionsPrompt";
-import { ReplyCodeBlock } from "@/plugins/compose/src/components/ui/messages/ReplyCodeBlock";
+import {
+  getProposedCallToolOrNone,
+  useProposedCallView,
+  ProposedCallAnswerContext,
+  ReplyCodeBlock,
+} from "@/plugins/compose/src/components/ui/messages/ReplyCodeBlock";
 import {
   answeredOptions,
   splitOptionsBlock,
@@ -13,6 +18,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { truncate, DOCUMENT_DISPLAY_NAME_MAX_CHARS } from "@/plugins/compose/src/displayName";
+import { StepElapsedTime } from "@/plugins/compose/src/components/ui/messages/StepElapsedTime";
 
 function ThinkingDots() {
   return (
@@ -80,6 +86,8 @@ const REPLY_COMPONENTS = { pre: ReplyCodeBlock };
 interface AssistantMessageProps {
   message: ChatMessage;
   onOptionCheck: (option: string, previous?: string) => void;
+  /** Sends a choice a proposed-call view answers as the author's message; resolves whether it was sent. */
+  onAnswer: (answer: string) => Promise<boolean>;
   isLatest: boolean;
   reply?: string;
 }
@@ -91,10 +99,12 @@ function formatToolName(name: string): string {
 export function AssistantMessage({
   message,
   onOptionCheck,
+  onAnswer,
   isLatest,
   reply,
 }: AssistantMessageProps) {
   const t = useTranslations("compose");
+  const [viewShown, setViewShown] = useState(false);
 
   // Keys must stay literal t("...") calls — i18n-check only traces literal calls, not computed keys.
   const statusTexts: Record<StreamStatusPhase, string> = {
@@ -106,6 +116,30 @@ export function AssistantMessage({
   // The dots stay up for every waiting state, tools running or not, so nothing flickers as a
   // turn moves between calls; the count line above the card says what has run.
   const isThinking = message.isTyping && !displayText;
+  // The author can answer the latest reply once it has finished, unless it was stopped before its
+  // options closed.
+  const canAnswer =
+    isLatest && !message.isTyping && !message.isPending && (closed || !message.stopped);
+  const proposedCallView = useProposedCallView(getProposedCallToolOrNone(body) ?? "");
+  // The reply's options go only while the view that answers for itself is really on screen.
+  const hidesOptions = !!proposedCallView?.answersForItself && viewShown;
+  const answerContext = useMemo(
+    () => ({
+      interactive: canAnswer && !reply,
+      options: options ?? [],
+      answer: reply ? answeredOptions(options ?? [], reply)[0] : undefined,
+      onAnswer,
+      onViewShown: setViewShown,
+    }),
+    [canAnswer, reply, options, onAnswer],
+  );
+  const markdown = (
+    <ProposedCallAnswerContext.Provider value={answerContext}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={REPLY_COMPONENTS}>
+        {body}
+      </ReactMarkdown>
+    </ProposedCallAnswerContext.Provider>
+  );
   // The sentence belongs to the start of a turn: once any tool call exists, a plan is shown or a
   // running step is named above the card, that carries the state, so the card falls back to the dots.
   const statusLine =
@@ -129,7 +163,10 @@ export function AssistantMessage({
           message.stepLabel && (
             <div role="status" className="px-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-500 flex-shrink-0 animate-pulse" />
-              <p className="text-xs text-neutral-400 dark:text-neutral-500">{message.stepLabel}</p>
+              <p className="text-xs text-neutral-400 dark:text-neutral-500">
+                {message.stepLabel}
+                <StepElapsedTime />
+              </p>
             </div>
           )
         )}
@@ -270,18 +307,10 @@ export function AssistantMessage({
                   data-testid="pending-indicator"
                   className="w-2 h-2 rounded-full bg-neutral-400 dark:bg-neutral-500 animate-pulse flex-shrink-0 mt-1.5"
                 />
-                <div className="prose prose-neutral dark:prose-invert max-w-none">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={REPLY_COMPONENTS}>
-                    {body}
-                  </ReactMarkdown>
-                </div>
+                <div className="prose prose-neutral dark:prose-invert max-w-none">{markdown}</div>
               </div>
             ) : (
-              <div className="prose prose-neutral dark:prose-invert max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={REPLY_COMPONENTS}>
-                  {body}
-                </ReactMarkdown>
-              </div>
+              <div className="prose prose-neutral dark:prose-invert max-w-none">{markdown}</div>
             )}
 
             {message.id === RESTORED_STREAM_ID && (
@@ -294,16 +323,11 @@ export function AssistantMessage({
               <p className="mt-2 text-xs text-neutral-400 dark:text-neutral-500">{t("stopped")}</p>
             )}
 
-            {options && (
+            {options && !hidesOptions && (
               <OptionsPrompt
                 options={options}
                 single={single}
-                interactive={
-                  isLatest &&
-                  !message.isTyping &&
-                  !message.isPending &&
-                  (closed || !message.stopped)
-                }
+                interactive={canAnswer}
                 selected={reply ? answeredOptions(options, reply) : []}
                 answered={!!reply}
                 onOptionCheck={onOptionCheck}

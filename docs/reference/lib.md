@@ -40,6 +40,10 @@ The plugin authoring surface and the permissions API have their own pages:
 
 ::: sparkth.lib.auth
 
+## Time zone
+
+::: sparkth.lib.time_zone
+
 ## Users
 
 ::: sparkth.lib.users

@@ -167,6 +167,22 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
     [setInputMessage],
   );
 
+  // Two clicks can both pass the key check before the first send turns the turn live, so an
+  // answer is refused while another is still being sent.
+  const answeringRef = useRef(false);
+  const handleAnswer = useCallback(
+    async (answer: string): Promise<boolean> => {
+      if (answeringRef.current) return false;
+      answeringRef.current = true;
+      try {
+        return await handleGuardedSend({ message: answer, attachments: [] });
+      } finally {
+        answeringRef.current = false;
+      }
+    },
+    [handleGuardedSend],
+  );
+
   const isStreaming = messages.some((m) => m.isTyping === true);
 
   if (loadError) {
@@ -208,7 +224,11 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
           Loading conversation…
         </div>
       ) : (
-        <ChatMessages messages={messages} onOptionCheck={handleOptionCheck} />
+        <ChatMessages
+          messages={messages}
+          onOptionCheck={handleOptionCheck}
+          onAnswer={handleAnswer}
+        />
       )}
 
       <ChatInput

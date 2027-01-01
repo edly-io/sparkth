@@ -6,6 +6,8 @@ from sparkth.lib.frontend import (
     plugin_has_frontend,
 )
 from sparkth.lib.mcp.hooks import MCP_TOOLS
+from sparkth.lib.plugins import PluginAccess
+from sparkth.plugins.canvas.agent import CANVAS_AGENT
 from sparkth.plugins.canvas.plugin import CanvasPlugin
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 
@@ -39,4 +41,8 @@ def test_gives_compose_an_agent_with_its_tools() -> None:
 def test_its_agent_is_offered_once_after_a_second_construction() -> None:
     first, second = CanvasPlugin(), CanvasPlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
 
-    assert [agent.name for agent in enabled_agents(set(), None)].count("canvas") == 1
+    assert [agent.name for agent in enabled_agents(PluginAccess(frozenset(), None))].count("canvas") == 1
+
+
+def test_its_agent_leaves_storyboards_to_another_agent() -> None:
+    assert "build or change a course from documents listed with source storyboard" in CANVAS_AGENT.description

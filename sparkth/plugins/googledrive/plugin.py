@@ -22,6 +22,8 @@ from sparkth.plugins.googledrive.config import GoogleDriveConfig
 from sparkth.plugins.googledrive.constants import GOOGLE_DRIVE_PLUGIN_NAME
 from sparkth.plugins.googledrive.exceptions import GoogleDriveNotConnected
 from sparkth.plugins.googledrive.routes import router
+from sparkth.plugins.googledrive.storyboard_reader import GOOGLE_DOCS_READER
+from sparkth.plugins.storyboard.lib.hooks import register_storyboard_reader
 
 register_exception_handler(GoogleDriveNotConnected, status.HTTP_409_CONFLICT)
 
@@ -44,3 +46,4 @@ class GoogleDrivePlugin(SparkthPlugin):
         SIDEBAR_ENTRIES.add_item(self, SidebarEntry(gettext_noop("Resources"), icon="folder", order=4))
         FRONTEND_APPS.add_item(self, FrontendApp())
         register_event_schemas(self, events)
+        register_storyboard_reader(self, GOOGLE_DOCS_READER)

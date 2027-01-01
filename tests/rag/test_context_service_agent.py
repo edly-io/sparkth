@@ -53,6 +53,7 @@ class TestGetContextViaAgent:
                 document_id=1,
                 query="test",
                 llm=MagicMock(),
+                structured_reply_is_native=False,
             )
 
         assert isinstance(result, RAGContext)
@@ -87,6 +88,7 @@ class TestGetContextViaAgent:
                 document_id=1,
                 query="test",
                 llm=MagicMock(),
+                structured_reply_is_native=False,
             )
 
         assert result.chunks == []
@@ -107,6 +109,7 @@ class TestGetContextViaAgent:
                     document_id=999,
                     query="test",
                     llm=MagicMock(),
+                    structured_reply_is_native=False,
                 )
 
     @pytest.mark.asyncio
@@ -123,6 +126,7 @@ class TestGetContextViaAgent:
                     document_id=1,
                     query="test",
                     llm=MagicMock(),
+                    structured_reply_is_native=False,
                 )
 
     @pytest.mark.asyncio
@@ -145,6 +149,7 @@ class TestGetContextViaAgent:
                     document_id=1,
                     query="test",
                     llm=MagicMock(),
+                    structured_reply_is_native=False,
                 )
 
     @pytest.mark.asyncio
@@ -174,6 +179,7 @@ class TestGetContextViaAgent:
                     document_id=1,
                     query="test",
                     llm=MagicMock(),
+                    structured_reply_is_native=False,
                 )
 
     @pytest.mark.asyncio
@@ -202,7 +208,8 @@ class TestGetContextViaAgent:
                 document_id=1,
                 query="",
                 llm=MagicMock(),
+                structured_reply_is_native=False,
             )
 
             mock_agent.assert_called_once()
-            assert mock_agent.call_args.args[2] == "test.pdf"
+            assert mock_agent.call_args.args[3] == "test.pdf"

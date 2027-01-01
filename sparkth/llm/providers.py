@@ -36,6 +36,9 @@ class BaseChatProvider(ABC):
     # Stable provider identifier recorded as AI provenance on audit events;
     # subclasses set it to their PROVIDER_REGISTRY key.
     provider_name: ClassVar[str]
+    # Whether the provider's model gives a reply of a given shape as its own text beside tools, instead of by a
+    # forced tool call.
+    supports_native_structured_reply: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -102,6 +105,8 @@ class OpenAIProvider(BaseChatProvider):
 
 class AnthropicProvider(BaseChatProvider):
     provider_name: ClassVar[str] = "anthropic"
+    # Most Claude 5 models refuse a forced tool call, which a structured reply by a tool call needs.
+    supports_native_structured_reply: ClassVar[bool] = True
 
     def _create_llm(self, streaming: bool = False) -> ChatAnthropic:
         return ChatAnthropic(  # type: ignore[call-arg]

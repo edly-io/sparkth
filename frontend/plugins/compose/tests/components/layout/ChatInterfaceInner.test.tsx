@@ -68,10 +68,24 @@ vi.mock("@/lib/llm/client", () => ({
 // ChatMessages renders no widget for an empty message list (the mocked useConversation above
 // always returns []), so the option-check path is reached through this stub instead.
 vi.mock("@/plugins/compose/src/components/ui/messages/ChatMessages", () => ({
-  ChatMessages: ({ onOptionCheck }: { onOptionCheck: (option: string) => void }) => (
-    <button onClick={() => onOptionCheck("Beginners")}>Option</button>
+  ChatMessages: ({
+    onOptionCheck,
+    onAnswer,
+  }: {
+    onOptionCheck: (option: string) => void;
+    onAnswer: (answer: string) => Promise<boolean>;
+  }) => (
+    <>
+      <button onClick={() => onOptionCheck("Beginners")}>Option</button>
+      <button onClick={() => void onAnswer("Confirm").then(answerResults.push.bind(answerResults))}>
+        Answer
+      </button>
+    </>
   ),
 }));
+
+// What each click on the stub's Answer button was told: whether the answer was sent.
+const answerResults: boolean[] = [];
 
 const mockedFetchLLMConfigs = vi.mocked(fetchLLMConfigs);
 
@@ -207,6 +221,87 @@ describe("ChatInterfaceInner — AI key guidance", () => {
     expect(screen.getByPlaceholderText(composeEn.compose.inputPlaceholder)).toHaveValue(
       "Beginners",
     );
+  });
+});
+
+describe("ChatInterfaceInner — an answer a proposed-call view gives", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    answerResults.length = 0;
+  });
+
+  it("tells the view the answer was sent", async () => {
+    pluginConfig = { llm_config_id: 1 };
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(answerResults).toEqual([true]);
+  });
+
+  it("tells the view the answer was refused while a turn is running", async () => {
+    pluginConfig = { llm_config_id: 1 };
+    turnLive = true;
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+    turnLive = false;
+
+    expect(answerResults).toEqual([false]);
+  });
+
+  it("sends one answer for two clicks in a row", async () => {
+    pluginConfig = { llm_config_id: 1 };
+
+    renderChat();
+    // The mocked stream never turns live, so only a guard on the answer itself can stop the second.
+    await act(async () => {
+      fireEvent.click(screen.getByText("Answer"));
+      fireEvent.click(screen.getByText("Answer"));
+    });
+
+    expect(mockHandleSend).toHaveBeenCalledOnce();
+    expect(answerResults.toSorted()).toEqual([false, true]);
+  });
+
+  it("sends a second answer once the first one is settled", async () => {
+    pluginConfig = { llm_config_id: 1 };
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(mockHandleSend).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the answer, without the message box's attachments", async () => {
+    pluginConfig = { llm_config_id: 1 };
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(mockHandleSend).toHaveBeenCalledWith({ message: "Confirm", attachments: [] });
+  });
+
+  it("does not send the answer while a turn is running", async () => {
+    pluginConfig = { llm_config_id: 1 };
+    turnLive = true;
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+    turnLive = false;
+
+    expect(mockHandleSend).not.toHaveBeenCalled();
+  });
+
+  it("does not send the answer while no AI key is selected", async () => {
+    pluginConfig = {};
+    mockedFetchLLMConfigs.mockResolvedValue({ configs: [], total: 0 });
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(mockHandleSend).not.toHaveBeenCalled();
   });
 });
 

@@ -89,7 +89,7 @@ class TestRetrieveContextSurface:
 class TestRetrieveContext:
     @pytest.mark.asyncio
     async def test_empty_document_ids_returns_empty(self) -> None:
-        result = await agentic_retrieve_context("q", [], MagicMock())
+        result = await agentic_retrieve_context("q", [], MagicMock(), False)
         assert result == []
 
     @pytest.mark.asyncio
@@ -115,7 +115,7 @@ class TestRetrieveContext:
                 new=AsyncMock(return_value=mock_ctx),
             ) as mock_fn,
         ):
-            result = await agentic_retrieve_context("q", [10], MagicMock())
+            result = await agentic_retrieve_context("q", [10], MagicMock(), False)
         assert len(result) == 1
         assert result[0].content == "hello"
         assert result[0].source_name == "a.pdf"

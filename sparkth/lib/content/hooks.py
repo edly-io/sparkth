@@ -21,9 +21,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlmodel.ext.asyncio.session import AsyncSession
-
-from sparkth.lib.auth import current_user_id
 from sparkth.lib.content.exceptions import (
     ContentContributorNotPermittedError,
     ContentContributorUnavailableError,
@@ -31,13 +28,11 @@ from sparkth.lib.content.exceptions import (
     UnknownContentContributorError,
 )
 from sparkth.lib.db import session_scope
-from sparkth.lib.exceptions.auth import NoAuthenticatedUser
-from sparkth.lib.hooks import PluginHook
+from sparkth.lib.hooks import PluginHook, get_permitted_items
 from sparkth.lib.log import get_logger
-from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN, PermissionScopeObject
-from sparkth.lib.plugins import SparkthPlugin, disabled_plugin_names, get_allowed_plugin_names
+from sparkth.lib.plugins import SparkthPlugin, get_caller_plugin_access
 
 logger = get_logger(__name__)
 
@@ -138,37 +133,6 @@ def register_content_contributor(plugin: SparkthPlugin, contributor: ContentCont
     logger.info("Registered content contributor '%s' for plugin '%s'", contributor.name, plugin.name)
 
 
-async def _caller_disabled_plugins(session: AsyncSession) -> set[str]:
-    """Plugin names switched off for the current caller.
-
-    With no authenticated user bound, only the system-wide switch can apply.
-    """
-    user_id: int | None
-    try:
-        user_id = current_user_id()
-    except NoAuthenticatedUser:
-        logger.info("No authenticated user; applying only the system-wide plugin switch")
-        user_id = None
-    return await disabled_plugin_names(user_id, session)
-
-
-async def _get_caller_allowed_plugins(session: AsyncSession) -> set[str] | None:
-    """Return the names of the plugins the current caller may use, or ``None`` when they may use
-    every plugin.
-
-    With no authenticated user bound there is nobody to check, so every plugin is allowed.
-    """
-    try:
-        user_id = current_user_id()
-    except NoAuthenticatedUser:
-        return None
-    user = await session.get(User, user_id)
-    if user is None:
-        logger.warning("User %s no longer exists; allowing no plugin's content", user_id)
-        return set()
-    return await get_allowed_plugin_names(user, session)
-
-
 async def enabled_content_contributors() -> dict[str, ContentContributor]:
     """The registered contributors the current caller may use, by name.
 
@@ -177,16 +141,8 @@ async def enabled_content_contributors() -> dict[str, ContentContributor]:
     error propagates.
     """
     async with session_scope() as session:
-        disabled_plugins = await _caller_disabled_plugins(session)
-        allowed_plugins = await _get_caller_allowed_plugins(session)
-    contributors: dict[str, ContentContributor] = {}
-    for owner, contributor in LMS_CONTENT_CONTRIBUTORS.iter_items():
-        if owner.name in disabled_plugins:
-            continue
-        # allowed_plugins is None if the grant is global
-        if allowed_plugins is None or owner.name in allowed_plugins:
-            contributors[contributor.name] = contributor
-    return contributors
+        access = await get_caller_plugin_access(session)
+    return {contributor.name: contributor for contributor in get_permitted_items(LMS_CONTENT_CONTRIBUTORS, access)}
 
 
 async def enabled_content_contributor(name: str) -> ContentContributor:
@@ -206,11 +162,10 @@ async def enabled_content_contributor(name: str) -> ContentContributor:
         raise UnknownContentContributorError(name)
     owner, contributor = owned
     async with session_scope() as session:
-        if owner.name in await _caller_disabled_plugins(session):
-            raise ContentContributorUnavailableError(name)
-        allowed_plugins = await _get_caller_allowed_plugins(session)
-    # allowed_plugins is None if the grant is global
-    if allowed_plugins is None or owner.name in allowed_plugins:
+        access = await get_caller_plugin_access(session)
+    if owner.name in access.disabled_plugins:
+        raise ContentContributorUnavailableError(name)
+    if access.permits(owner.name):
         return contributor
     await PLUGIN_USE.record_denial(PLUGIN, PermissionScopeObject(PLUGIN, owner.name).path)
     raise ContentContributorNotPermittedError(name)

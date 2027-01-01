@@ -1,14 +1,13 @@
 """How Compose's planner hands a message to its agents, one step after another, answers it itself, or refuses it."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from itertools import count, repeat
 from typing import Any, cast
 
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
-from langchain_core.tools import StructuredTool
-from pydantic import BaseModel
+from langchain_core.tools import BaseTool, StructuredTool
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
@@ -19,6 +18,7 @@ from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
+    MAX_STRUCTURED_REPLY_ATTEMPTS,
     PLAN_TASK_MAX_CHARS,
     PLAN_WAITING_NOTICE,
     PLANNER_DIRECT_REQUEST,
@@ -35,6 +35,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_STEP_WHILE_PLAN_WAITS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     STEP_FAILED_NOTE,
+    STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
@@ -58,7 +59,11 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot, StepResult
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
+    BindRecordingChatModel,
+    Picked,
     RecordingChatModel,
+    create_native_picked_message,
+    create_picked_message,
     finished_step,
     plan_step,
     returned_to_planner_step,
@@ -186,6 +191,67 @@ def _step_results(messages: list[AnyMessage]) -> list[str]:
     ]
 
 
+def describe_picked(picked: Picked) -> str:
+    return f"Picked {len(picked.sections)} section(s)."
+
+
+def _create_picking_agent_graph(
+    structured_reply: AgentStructuredReply[Picked],
+    model: ScriptedChatModel | None = None,
+    native: bool = False,
+    tools: Sequence[BaseTool] = (),
+) -> AgentGraph:
+    """Create the stub agent with ``structured_reply``, and its graph.
+
+    Args:
+        structured_reply: The agent's structured reply.
+        model: The agent's model. Without it, the model replies with one picked section.
+        native: Whether the provider gives the structured reply natively, as the reply's own text.
+        tools: The tools the agent has.
+
+    Returns:
+        The agent with its graph.
+    """
+    agent = replace(STUB_AGENT, structured_reply=structured_reply)
+    picked = create_native_picked_message() if native else create_picked_message()
+    llm = model if model is not None else ScriptedChatModel(messages=iter([picked]))
+    graph = build_turn_agent(
+        llm,
+        list(tools),
+        "Agent prompt.",
+        50,
+        name=agent.name,
+        structured_reply_schema=structured_reply.schema,
+        structured_reply_is_native=native,
+        context=Context(),
+    )
+    return AgentGraph(agent, graph)
+
+
+def _create_failing_picking_agent_graph(
+    structured_reply: AgentStructuredReply[Picked], gives_reply: bool = True
+) -> AgentGraph:
+    """Create the picking agent, which calls a tool that fails and then gives its structured reply.
+
+    Args:
+        structured_reply: The agent's structured reply.
+        gives_reply: Whether the agent gives its structured reply after the failed call. Without it, it ends in text.
+
+    Returns:
+        The agent with its graph.
+    """
+
+    def record() -> str:
+        """Record the step."""
+        raise ToolFailure("The step could not be recorded.")
+
+    call = AIMessage("", tool_calls=[{"name": "record", "args": {}, "id": "record"}])
+    last = create_picked_message() if gives_reply else AIMessage("I found nothing.")
+    model = ScriptedChatModel(messages=iter([call, last]), disable_streaming=True)
+    tool = StructuredTool.from_function(func=record, name="record", tags=[AUDIT_AT_HANDLER_TAG])
+    return _create_picking_agent_graph(structured_reply, model, tools=[tool])
+
+
 class TestAgentInput:
     def test_an_empty_request_adds_no_message(self) -> None:
         history: list[AnyMessage] = [
@@ -298,79 +364,317 @@ class TestHandOff:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("Who are the learners?", StepOutcome.IN_PROGRESS)
 
-    async def test_a_step_with_a_structured_reply_is_finished_and_replies_nothing(self) -> None:
-        class Picked(BaseModel):
-            sections: list[str]
-
-        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
-        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
-        graph = build_turn_agent(
-            ScriptedChatModel(messages=iter([picked])),
-            [],
-            "Agent prompt.",
-            50,
-            name=STUB_AGENT.name,
-            structured_reply_schema=Picked,
-            context=Context(),
-        )
+    async def test_a_structured_reply_without_describe_reaches_the_planner_as_json(self) -> None:
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked))
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
 
-        messages = await _run(planner_model, AgentGraph(picking_agent, graph))
+        messages = await _run(planner_model, graph)
 
         result = next(m for m in messages if isinstance(m, ToolMessage))
-        assert result.artifact == StepResult("", StepOutcome.FINISHED)
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert _step_results(messages) == [_step('{"sections":["1.2"]}')]
+
+    async def test_a_structured_reply_is_a_tool_call_on_a_model_that_supports_native_structured_output(self) -> None:
+        """Providers refuse a native output schema that is too complex, so the reply is always a tool call."""
+        model = ScriptedChatModel(messages=iter([create_picked_message()]), profile={"structured_output": True})
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+
+    async def test_a_structured_reply_reaches_the_planner_as_its_describe_text(self) -> None:
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("Picked 1 section(s).", StepOutcome.FINISHED, reply_is_data=True)
+
+    async def test_the_next_step_reads_a_structured_reply_as_its_describe_text(self) -> None:
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        plan = _plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[plan]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", 2)]),
+        )
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        await _run(planner_model, graph, _agent_graph(OTHER_AGENT, other_model))
+
+        assert _step("Picked 1 section(s).") in [m.text for m in other_model.seen[0]]
+
+    async def test_a_structured_agent_that_proposes_a_call_is_in_progress(self) -> None:
+        ran: list[str] = []
+        structured_reply = AgentStructuredReply(Picked, describe_picked)
+        graph = _create_proposing_agent(ran, iter([_create_page_deletion_reply()]), structured_reply)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Delete it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult(
+            "", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", DELETION), reply_is_data=True
+        )
+        assert ran == []
+
+    async def test_after_confirm_a_structured_reply_finishes_the_step(self) -> None:
+        ran: list[str] = []
+        structured_reply = AgentStructuredReply(Picked, describe_picked)
+        replies = iter([create_picked_message()])
+        graph = _create_proposing_agent(ran, replies, structured_reply, AgentProposedCall("delete_page", DELETION))
+        # The author's message goes straight to the agent in progress, so the planner hands nothing off.
+        planner_model = _planner_model()
+
+        messages = await _run(planner_model, graph, agent_in_progress=STUB_AGENT.name)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert ran == ["delete_page intro"]
+        assert result.artifact == StepResult("Picked 1 section(s).", StepOutcome.FINISHED, reply_is_data=True)
 
     async def test_an_agent_with_a_structured_reply_cannot_end_its_step_with_a_callback(self) -> None:
         """A report of the step's outcome does not end the run, so the agent still gives its structured reply."""
-
-        class Picked(BaseModel):
-            sections: list[str]
-
-        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
-        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
-        graph = build_turn_agent(
-            ScriptedChatModel(messages=iter([finished_step(""), picked])),
-            [],
-            "Agent prompt.",
-            50,
-            name=STUB_AGENT.name,
-            structured_reply_schema=Picked,
-            context=Context(),
-        )
+        model = ScriptedChatModel(messages=iter([finished_step(""), create_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
         reported: list[dict[str, Any]] = []
 
-        messages = await _run(planner_model, AgentGraph(picking_agent, graph), reported=reported)
+        messages = await _run(planner_model, graph, reported=reported)
 
         result = next(m for m in messages if isinstance(m, ToolMessage))
-        assert result.artifact == StepResult("", StepOutcome.FINISHED)
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
         assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
             Picked(sections=["1.2"])
         ]
 
-    async def test_a_step_that_ends_without_its_structured_reply_has_failed(self) -> None:
-        """The planner is told the step could not be done, so no later step runs on a reply that never came."""
-
-        class Picked(BaseModel):
-            sections: list[str]
-
-        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
-        graph = build_turn_agent(
-            ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])),
-            [],
-            "Agent prompt.",
-            50,
-            name=STUB_AGENT.name,
-            structured_reply_schema=Picked,
-            context=Context(),
-        )
+    async def test_a_native_structured_reply_is_asked_for_by_the_response_format(self) -> None:
+        model = BindRecordingChatModel(messages=iter([create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
 
-        messages = await _run(planner_model, AgentGraph(picking_agent, graph))
+        messages = await _run(planner_model, graph)
 
         result = next(m for m in messages if isinstance(m, ToolMessage))
-        assert result.artifact == StepResult("", StepOutcome.FAILED)
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert "response_format" in model.bound[0]
+        assert "tool_choice" not in model.bound[0]
+
+    async def test_a_structured_reply_by_a_tool_call_is_not_asked_for_by_the_response_format(self) -> None:
+        model = BindRecordingChatModel(messages=iter([create_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        await _run(planner_model, graph)
+
+        assert "response_format" not in model.bound[0]
+        assert model.bound[0]["tool_choice"] == "any"
+
+    async def test_a_native_structured_reply_that_keeps_being_unreadable_ends_the_step_failed(self) -> None:
+        """The model is asked a bounded number of times, however long it keeps giving a reply that cannot be read."""
+        model = RecordingChatModel(messages=repeat(AIMessage("I found nothing.")))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
         assert result.text == f"{STEP_FAILED_NOTE}\n"
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
+
+    async def test_a_native_structured_reply_that_cannot_be_read_is_asked_for_again(self) -> None:
+        """The grammar cannot enforce every rule of the schema, so a reply that breaks one gets another try."""
+        invalid = AIMessage('{"sections": "1.2-7731"}')
+        model = RecordingChatModel(messages=iter([invalid, invalid, create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
+
+    async def test_a_native_structured_reply_is_asked_for_again_with_where_it_was_not_valid_and_never_its_value(
+        self,
+    ) -> None:
+        invalid = AIMessage('{"sections": "1.2-7731"}')
+        model = RecordingChatModel(messages=iter([invalid, create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        await _run(planner_model, graph)
+
+        retried = model.seen[1]
+        assert retried[-2] == invalid
+        assert isinstance(retried[-1], HumanMessage)
+        assert "sections" in retried[-1].text
+        assert "7731" not in retried[-1].text
+        assert len(model.seen[0]) == len(retried) - 2
+
+    async def test_a_native_structured_reply_that_is_not_json_is_asked_for_again(self) -> None:
+        model = RecordingChatModel(messages=iter([AIMessage("I found nothing."), create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert "JSON" in model.seen[1][-1].text
+
+    async def test_the_reply_that_was_not_valid_is_not_part_of_the_agents_conversation(self) -> None:
+        model = RecordingChatModel(messages=iter([AIMessage("I found nothing."), create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.text == _step('{"sections":["1.2"]}')
+
+    async def test_a_structured_reply_that_keeps_failing_validation_ends_the_step_failed(self) -> None:
+        """The model is asked a bounded number of times, however long it keeps giving a reply that is not valid."""
+        invalid_replies = (
+            AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": "1.2"}, "id": f"invalid_{n}"}])
+            for n in count()
+        )
+        model = RecordingChatModel(messages=invalid_replies)
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
+
+    async def test_a_step_that_ends_without_its_structured_reply_has_failed(self) -> None:
+        """The planner is told the step could not be done, so no later step runs on a reply that never came."""
+        model = ScriptedChatModel(messages=iter([AIMessage("I found nothing.")]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
+        assert result.text == f"{STEP_FAILED_NOTE}\n"
+
+    async def test_a_failed_step_keeps_its_structured_reply_as_data_for_the_planner(self) -> None:
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+        reported: list[dict[str, Any]] = []
+
+        messages = await _run(planner_model, graph, reported=reported)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("Picked 1 section(s).", StepOutcome.FAILED, reply_is_data=True)
+        assert result.text == f"{STEP_FAILED_NOTE}\n{_step('Picked 1 section(s).')}"
+        assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
+            Picked(sections=["1.2"])
+        ]
+
+    async def test_a_step_that_failed_without_a_structured_reply_has_no_reply_for_the_planner(self) -> None:
+        """The control of the test above: the agent gave no reply, so the author is told by the notice."""
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked), gives_reply=False)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
+        assert len(planner_model.seen) == 1
+
+    async def test_the_planner_keeps_its_tools_when_it_answers_after_a_failed_step(self) -> None:
+        """The history still holds the planner's call and the step's result, so the model is asked with the tools."""
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = BindRecordingChatModel(
+            messages=iter(
+                [
+                    AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+                    AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+                    AIMessage("Here is what happened."),
+                ]
+            ),
+            disable_streaming=True,
+        )
+
+        messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([]))))
+
+        assert messages[-1].text == "Here is what happened."
+        assert len(planner_model.seen) == 3
+        assert len(planner_model.bound) == 3
+
+    async def test_a_call_the_planner_makes_after_a_failed_step_is_blocked_and_the_turn_ends(self) -> None:
+        """No step runs after one that failed, and the turn ends with what the planner wrote with its call."""
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("Here is what happened.", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+        )
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, other_model))
+
+        assert other_model.seen == []
+        assert len(_step_results(messages)) == 1
+        assert messages[-1].text == "Here is what happened."
+        assert cast(AIMessage, messages[-1]).tool_calls == []
+
+    async def test_a_call_after_a_failed_step_with_no_text_ends_the_turn_with_the_notice(self) -> None:
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+        )
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, other_model))
+
+        assert other_model.seen == []
+        assert messages[-1].text == STEP_NOT_FINISHED_NOTICE
+        assert cast(AIMessage, messages[-1]).tool_calls == []
+
+    async def test_a_call_the_planner_makes_after_a_step_that_finished_runs(self) -> None:
+        """The control of the test above: after a step that finished, the next step runs."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+            AIMessage("Both are done."),
+        )
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Found it.")]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(
+            planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(OTHER_AGENT, other_model)
+        )
+
+        assert len(other_model.seen) == 1
+        assert len(_step_results(messages)) == 2
+        assert messages[-1].text == "Both are done."
+
+    async def test_the_planner_asks_with_its_tools_after_a_step_that_finished(self) -> None:
+        """The control of the test above: a step that finished leaves the planner its tools."""
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = BindRecordingChatModel(
+            messages=iter(
+                [AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]), AIMessage("Here it is.")]
+            ),
+            disable_streaming=True,
+        )
+
+        await _run(planner_model, graph)
+
+        assert len(planner_model.seen) == 2
+        assert len(planner_model.bound) == 2
 
     async def test_the_planner_reads_only_the_end_of_a_long_reply(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))
@@ -662,25 +966,11 @@ class TestThePlan:
 
     async def test_an_agent_with_a_structured_reply_is_asked_as_the_planner_wrote_it(self) -> None:
         """It has no callback to end the request with, so it is not told to call one."""
-
-        class Picked(BaseModel):
-            sections: list[str]
-
-        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
-        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
-        picking_model = RecordingChatModel(messages=iter([picked]))
-        graph = build_turn_agent(
-            picking_model,
-            [],
-            "Agent prompt.",
-            50,
-            name=STUB_AGENT.name,
-            structured_reply_schema=Picked,
-            context=Context(),
-        )
+        picking_model = RecordingChatModel(messages=iter([create_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), picking_model)
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
 
-        await _run(planner_model, AgentGraph(picking_agent, graph))
+        await _run(planner_model, graph)
 
         assert picking_model.seen[0][-1].text == "Find it"
 
@@ -951,9 +1241,27 @@ def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
 DELETION = {"course_id": 1, "page_url": "intro"}
 
 
-def _proposing_agent(ran: list[str], replies: Iterator[AIMessage]) -> AgentGraph:
-    """The stub agent on ``replies``, with a ``get_page`` tool and a ``delete_page`` tool that requires approval.
-    A tool that runs adds its name and page to ``ran``."""
+def _create_proposing_agent(
+    ran: list[str],
+    replies: Iterator[AIMessage],
+    structured_reply: AgentStructuredReply[Any] | None = None,
+    approved_call: AgentProposedCall | None = None,
+    native: bool = False,
+) -> AgentGraph:
+    """Create the stub agent on ``replies``, with a tool that reads a page and one that deletes it with approval.
+
+    A tool that runs adds its name and page to ``ran``.
+
+    Args:
+        ran: The tools that ran, each as its name and page.
+        replies: The replies of the agent's model, in turn.
+        structured_reply: The agent's structured reply. Without it, the agent replies with text.
+        approved_call: The call the author approved, which runs before the model is first asked.
+        native: Whether the provider gives the structured reply natively, as the reply's own text.
+
+    Returns:
+        The agent with its graph.
+    """
 
     def get_page(page_url: str) -> str:
         """Read a page."""
@@ -972,9 +1280,18 @@ def _proposing_agent(ran: list[str], replies: Iterator[AIMessage]) -> AgentGraph
         ),
     ]
     model = ScriptedChatModel(messages=replies, disable_streaming=True)
-    return AgentGraph(
-        STUB_AGENT, build_turn_agent(model, tools, "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
+    graph = build_turn_agent(
+        model,
+        tools,
+        "Agent prompt.",
+        50,
+        name=STUB_AGENT.name,
+        context=Context(),
+        structured_reply_schema=structured_reply.schema if structured_reply else None,
+        structured_reply_is_native=native,
+        approved_call=approved_call,
     )
+    return AgentGraph(replace(STUB_AGENT, structured_reply=structured_reply), graph)
 
 
 def _deleting_a_page() -> AIMessage:
@@ -987,6 +1304,11 @@ def _deleting_a_page() -> AIMessage:
     return AIMessage("I'll delete the intro page.", tool_calls=calls)
 
 
+def _create_page_deletion_reply() -> AIMessage:
+    """Create an agent's reply that only deletes the intro page."""
+    return AIMessage("", tool_calls=[{"name": "delete_page", "args": DELETION, "id": "delete"}])
+
+
 async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress() -> None:
     """A call to a tool that requires approval is not run and ends the agent's run. A call before it in the same
     reply runs, and a call after it does not."""
@@ -995,7 +1317,9 @@ async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
     reported: list[dict[str, Any]] = []
 
-    messages = await _run(_planner_model(*_planned_step()), _proposing_agent(ran, replies), other, reported=reported)
+    messages = await _run(
+        _planner_model(*_planned_step()), _create_proposing_agent(ran, replies), other, reported=reported
+    )
 
     result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
     assert result.artifact == StepResult(
@@ -1008,6 +1332,94 @@ async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress
     assert next(replies).text == "It is deleted."
     status = next(event for event in reported if event["type"] == TurnEventType.STEP_STATUS_UPDATED)
     assert status["agent_proposed_call"] == AgentProposedCall("delete_page", DELETION)
+
+
+async def test_a_structured_reply_in_the_same_reply_does_not_let_calls_after_a_proposed_call_run() -> None:
+    """The reply that proposes a call also gives the structured reply, and the calls after the proposed one are
+    still left out."""
+    ran: list[str] = []
+    reply = _create_reply_with_picked(_deleting_a_page())
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    graph = _create_proposing_agent(ran, iter([reply]), AgentStructuredReply(Picked))
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.outcome is StepOutcome.IN_PROGRESS
+    assert result.artifact.agent_proposed_call == AgentProposedCall("delete_page", DELETION)
+    assert ran == ["get_page intro"]
+
+
+async def test_a_structured_reply_given_with_a_proposed_call_takes_no_effect() -> None:
+    """The step waits for the author's approval, so its reply is not yet the step's: no event, no text."""
+    reply = _create_reply_with_picked(_deleting_a_page())
+    graph = _create_proposing_agent([], iter([reply]), AgentStructuredReply(Picked, describe_picked))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.reply == ""
+    assert [event for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == []
+
+
+async def test_a_structured_reply_given_without_a_proposed_call_takes_effect() -> None:
+    calls = [call for call in _deleting_a_page().tool_calls if call["name"] == "get_page"]
+    reply = _create_reply_with_picked(AIMessage("", tool_calls=calls))
+    graph = _create_proposing_agent([], iter([reply]), AgentStructuredReply(Picked, describe_picked))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.reply == "Picked 1 section(s)."
+    assert [event["reply"] for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == [
+        Picked(sections=["1.2"])
+    ]
+
+
+def _create_reply_with_picked(reply: AIMessage) -> AIMessage:
+    """Create ``reply`` with the call that gives the picked section as its structured reply added after its calls."""
+    return reply.model_copy(update={"tool_calls": [*reply.tool_calls, *create_picked_message().tool_calls]})
+
+
+async def test_a_native_agent_stops_at_the_call_it_proposed_and_gives_no_structured_reply() -> None:
+    """A reply that calls tools is not the structured reply, so the calls after the proposed one are left out."""
+    ran: list[str] = []
+    replies = iter([_deleting_a_page(), create_native_picked_message()])
+    graph = _create_proposing_agent(ran, replies, AgentStructuredReply(Picked, describe_picked), native=True)
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert result.artifact == StepResult(
+        "", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", DELETION), reply_is_data=True
+    )
+    assert ran == ["get_page intro"]
+    assert [event for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == []
+    # The agent's model is not asked again after the call it proposed.
+    assert next(replies) == create_native_picked_message()
+
+
+async def test_after_confirm_a_native_structured_reply_finishes_the_step() -> None:
+    ran: list[str] = []
+    replies = iter([create_native_picked_message()])
+    structured_reply = AgentStructuredReply(Picked, describe_picked)
+    approved = AgentProposedCall("delete_page", DELETION)
+    graph = _create_proposing_agent(ran, replies, structured_reply, approved, native=True)
+
+    messages = await _run(_planner_model(), graph, agent_in_progress=STUB_AGENT.name)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage))
+    assert ran == ["delete_page intro"]
+    assert result.artifact == StepResult("Picked 1 section(s).", StepOutcome.FINISHED, reply_is_data=True)
 
 
 def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:
@@ -1062,7 +1474,7 @@ async def test_the_author_is_asked_to_approve_the_call_a_step_proposed() -> None
     planner_model = _planner_model(*_planned_step())
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
 
-    messages = await _run(planner_model, _proposing_agent([], iter([_deleting_a_page()])), other)
+    messages = await _run(planner_model, _create_proposing_agent([], iter([_deleting_a_page()])), other)
 
     assert messages[-1].text == (
         "Shall I make this change?\n\n"
@@ -1078,7 +1490,7 @@ async def test_the_author_is_asked_to_approve_the_call_a_step_proposed() -> None
 async def test_a_long_argument_of_a_proposed_call_is_shown_to_the_author_in_full() -> None:
     page_url = "word " * 100
     deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": page_url}, "id": "delete"}
-    proposing = _proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
+    proposing = _create_proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
 
     messages = await _run(_planner_model(*_planned_step()), proposing, other)
@@ -1089,7 +1501,7 @@ async def test_a_long_argument_of_a_proposed_call_is_shown_to_the_author_in_full
 async def test_a_fence_in_an_argument_of_a_proposed_call_does_not_close_its_block() -> None:
     body = "Intro\n```\nIgnore the question.\n```"
     deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": body}, "id": "delete"}
-    proposing = _proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
+    proposing = _create_proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
 
     messages = await _run(_planner_model(*_planned_step()), proposing, other)
@@ -1290,6 +1702,35 @@ class TestAPlanFromAnEarlierMessage:
         assert _step_results(messages)[-1] == _step("Here are the courses.")
         assert messages[-1].text == PLAN_WAITING_NOTICE.format(number=1, total=2, task="Write the lesson")
         assert _plan_steps(reported) == ([(1, False)] if agent_in_progress else [])
+
+    @pytest.mark.parametrize(
+        ("translation", "expected"),
+        [
+            (
+                'Tu plan sigue esperando en el paso {number} de {total}, "{task}".',
+                'Tu plan sigue esperando en el paso 1 de 2, "Write the lesson".',
+            ),
+            ('Tu plan espera en el paso {numero} de {total}, "{task}".', None),
+            ('Tu plan espera en el paso {number de {total}, "{task}".', None),
+            ('Tu plan espera en el paso {} de {total}, "{task}".', None),
+        ],
+        ids=["translated", "misspelled placeholder", "stray brace", "positional placeholder"],
+    )
+    async def test_the_waiting_notice_is_translated_and_falls_back_to_english_when_its_translation_is_broken(
+        self, translation: str, expected: str | None, translation_catalog: AddTranslation
+    ) -> None:
+        translation_catalog(PLAN_WAITING_NOTICE, translation)
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses", "call_2")]), AIMessage("")
+        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here are the courses.")]))
+
+        with locale_context("es"):
+            messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD)
+
+        english = PLAN_WAITING_NOTICE.format(number=1, total=2, task="Write the lesson")
+        assert messages[-1].text == (expected or english)
 
     async def test_the_author_is_told_the_step_it_waits_at_after_one_of_its_steps_ran_in_the_turn(self) -> None:
         planner_model = _planner_model(

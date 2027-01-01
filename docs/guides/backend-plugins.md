@@ -352,10 +352,13 @@ Register the tools in `__init__` of the plugin class, with `MCP_TOOLS` from `spa
 MCP_TOOLS.add_items(self, FOO_TOOLS)
 ```
 
-| Option of `Tool`    | What it does                                                                                                                              |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
-| `category`          | Groups tools. Optional.                                                                                                                   |
-| `approval_required` | In Compose, the user has to confirm each call. Use it for a tool that creates a course or deletes something. The MCP server does not ask. |
+| Option of `Tool`       | What it does                                                                                                                                                                                                                                       |
+|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `category`             | Groups tools. Optional.                                                                                                                                                                                                                            |
+| `approval_required`    | In Compose, the user has to confirm each call. Use it for a tool that creates a course or deletes something. The MCP server does not ask.                                                                                                          |
+| `status`               | In Compose, what the user reads while the tool runs. Mark it with `gettext_noop`. It may name the call's whole-number arguments in braces, e.g. `{module_number}`. The attempt is added when the agent calls the tool again with the same numbers. |
+| `status_after`         | In Compose, what the user reads once a call has run, while the agent works on its result. It may name the call's whole-number arguments in braces. The agent's own status returns when it is not set.                                              |
+| `status_after_failure` | In Compose, what the user reads once a call has failed or its arguments were rejected. It may name the call's whole-number arguments in braces, and shows the attempt the next call will have. The agent's own status returns when it is not set.  |
 
 ### Who can use plugin MCP tools?
 
@@ -633,7 +636,7 @@ register_agent(self, FOO_AGENT)
 | `prompt`           | The instructions for the agent, from a file in `assets/`.                                                                                           |
 | `status`           | What the user sees while the agent works.                                                                                                           |
 | `tools`            | The tools the agent can call.                                                                                                                       |
-| `structured_reply` | Optional. The agent returns data for the next agent, and the user does not see its text.                                                            |
+| `structured_reply` | Optional. The agent returns data, not text, for the agents that work after it. See the [reference](../reference/plugins.md#compose-agent-hooks).    |
 
 A tool that is only in `tools` works only in Compose. To offer it on the MCP server too, add it to `MCP_TOOLS`.
 

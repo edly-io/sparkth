@@ -6,7 +6,9 @@ records the fail-closed ``tool.invoked`` / ``tool.completed`` / ``tool.failed``
 pair around every tool handler), :func:`tool_failure` (which names the
 :class:`ToolFailureKind` a handler reported by returning ``{"error": ...}``),
 :func:`scrub_error_detail` (the secret-safe
-formatter for the free-text ``error_detail`` an event carries), and the two
+formatter for the free-text ``error_detail`` an event carries),
+:func:`get_validation_error_summary` (where a validation failed, without the
+values sent), and the two
 maintenance operations allowed past the append-only guard:
 :func:`purge_expired_events` (per-category retention) and :func:`erase_actor`
 (GDPR erasure of one user's personal data). The rest of the surface is split by concern
@@ -30,12 +32,13 @@ records.
 from sparkth.core.audit.execution import ToolFailureKind, audited_tool, tool_failure
 from sparkth.core.audit.maintenance import erase_actor, purge_expired_events
 from sparkth.core.audit.recorder import record_event, record_event_now
-from sparkth.core.audit.redaction import scrub_error_detail
+from sparkth.core.audit.redaction import get_validation_error_summary, scrub_error_detail
 
 __all__ = [
     "ToolFailureKind",
     "audited_tool",
     "erase_actor",
+    "get_validation_error_summary",
     "purge_expired_events",
     "record_event",
     "record_event_now",

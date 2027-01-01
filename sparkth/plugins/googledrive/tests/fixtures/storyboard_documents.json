@@ -1,0 +1,2466 @@
+{
+  "headings_and_styles": {
+    "documentId": "doc-headings",
+    "title": "Headings and styles",
+    "revisionId": "rev-headings",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 10,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 10,
+                      "textRun": {
+                        "content": "Module 1\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "TITLE",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 10,
+                "endIndex": 26,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 10,
+                      "endIndex": 26,
+                      "textRun": {
+                        "content": "Lesson overview\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "HEADING_1",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 26,
+                "endIndex": 47,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 26,
+                      "endIndex": 38,
+                      "textRun": {
+                        "content": "Plants make ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 38,
+                      "endIndex": 45,
+                      "textRun": {
+                        "content": "glucose",
+                        "textStyle": {
+                          "bold": true
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 45,
+                      "endIndex": 46,
+                      "textRun": {
+                        "content": ".",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 46,
+                      "endIndex": 47,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 47,
+                "endIndex": 88,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 47,
+                      "endIndex": 53,
+                      "textRun": {
+                        "content": "It is ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 53,
+                      "endIndex": 57,
+                      "textRun": {
+                        "content": "slow",
+                        "textStyle": {
+                          "italic": true
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 57,
+                      "endIndex": 62,
+                      "textRun": {
+                        "content": " and ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 62,
+                      "endIndex": 68,
+                      "textRun": {
+                        "content": "steady",
+                        "textStyle": {
+                          "underline": true
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 68,
+                      "endIndex": 73,
+                      "textRun": {
+                        "content": " and ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 73,
+                      "endIndex": 76,
+                      "textRun": {
+                        "content": "old",
+                        "textStyle": {
+                          "strikethrough": true
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 76,
+                      "endIndex": 77,
+                      "textRun": {
+                        "content": " ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 77,
+                      "endIndex": 87,
+                      "textRun": {
+                        "content": "everything",
+                        "textStyle": {
+                          "bold": true,
+                          "italic": true
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 87,
+                      "endIndex": 88,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 88,
+                "endIndex": 98,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 88,
+                      "endIndex": 98,
+                      "textRun": {
+                        "content": "Sub-topic\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "HEADING_3",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 98,
+                "endIndex": 130,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 98,
+                      "endIndex": 130,
+                      "textRun": {
+                        "content": "A caption in the subtitle style\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "SUBTITLE",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 130,
+                "endIndex": 131,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 130,
+                      "endIndex": 131,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT"
+                  }
+                }
+              },
+              {
+                "startIndex": 131,
+                "endIndex": 152,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 131,
+                      "endIndex": 152,
+                      "textRun": {
+                        "content": "After the empty line\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "links_and_lists": {
+    "documentId": "doc-lists",
+    "title": "Links and lists",
+    "revisionId": "rev-lists",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 33,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 10,
+                      "textRun": {
+                        "content": "Read the ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 10,
+                      "endIndex": 25,
+                      "textRun": {
+                        "content": "course syllabus",
+                        "textStyle": {
+                          "link": {
+                            "url": "https://example.com/syllabus"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 25,
+                      "endIndex": 33,
+                      "textRun": {
+                        "content": " first.\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 33,
+                "endIndex": 40,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 33,
+                      "endIndex": 40,
+                      "textRun": {
+                        "content": "Apples\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.bullets"
+                  }
+                }
+              },
+              {
+                "startIndex": 40,
+                "endIndex": 53,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 40,
+                      "endIndex": 53,
+                      "textRun": {
+                        "content": "Green apples\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.bullets",
+                    "nestingLevel": 1
+                  }
+                }
+              },
+              {
+                "startIndex": 53,
+                "endIndex": 59,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 53,
+                      "endIndex": 59,
+                      "textRun": {
+                        "content": "Pears\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.bullets"
+                  }
+                }
+              },
+              {
+                "startIndex": 59,
+                "endIndex": 68,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 59,
+                      "endIndex": 68,
+                      "textRun": {
+                        "content": "Step one\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.numbers"
+                  }
+                }
+              },
+              {
+                "startIndex": 68,
+                "endIndex": 80,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 68,
+                      "endIndex": 80,
+                      "textRun": {
+                        "content": "A side note\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.numbers",
+                    "nestingLevel": 1
+                  }
+                }
+              },
+              {
+                "startIndex": 80,
+                "endIndex": 89,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 80,
+                      "endIndex": 89,
+                      "textRun": {
+                        "content": "Step two\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "bullet": {
+                    "listId": "kix.numbers"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {
+            "kix.bullets": {
+              "listProperties": {
+                "nestingLevels": [
+                  {
+                    "bulletAlignment": "START",
+                    "glyphSymbol": "●",
+                    "glyphFormat": "%0"
+                  },
+                  {
+                    "bulletAlignment": "START",
+                    "glyphSymbol": "○",
+                    "glyphFormat": "%1"
+                  }
+                ]
+              }
+            },
+            "kix.numbers": {
+              "listProperties": {
+                "nestingLevels": [
+                  {
+                    "bulletAlignment": "START",
+                    "glyphType": "DECIMAL",
+                    "glyphFormat": "%0."
+                  },
+                  {
+                    "bulletAlignment": "START",
+                    "glyphType": "GLYPH_TYPE_UNSPECIFIED",
+                    "glyphSymbol": "○",
+                    "glyphFormat": "%1"
+                  },
+                  {
+                    "bulletAlignment": "START",
+                    "glyphType": "ALPHA",
+                    "glyphFormat": "%2."
+                  }
+                ]
+              }
+            }
+          },
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "table": {
+    "documentId": "doc-table",
+    "title": "A table",
+    "revisionId": "rev-table",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 18,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 18,
+                      "textRun": {
+                        "content": "Before the table\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 64,
+                "table": {
+                  "rows": 2,
+                  "columns": 2,
+                  "tableRows": [
+                    {
+                      "startIndex": 19,
+                      "endIndex": 35,
+                      "tableCells": [
+                        {
+                          "startIndex": 20,
+                          "endIndex": 26,
+                          "content": [
+                            {
+                              "startIndex": 21,
+                              "endIndex": 26,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 21,
+                                    "endIndex": 26,
+                                    "textRun": {
+                                      "content": "Term\n",
+                                      "textStyle": {
+                                        "bold": true
+                                      }
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 26,
+                          "endIndex": 35,
+                          "content": [
+                            {
+                              "startIndex": 27,
+                              "endIndex": 35,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 27,
+                                    "endIndex": 35,
+                                    "textRun": {
+                                      "content": "Meaning\n",
+                                      "textStyle": {
+                                        "bold": true
+                                      }
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 35,
+                      "endIndex": 64,
+                      "tableCells": [
+                        {
+                          "startIndex": 36,
+                          "endIndex": 49,
+                          "content": [
+                            {
+                              "startIndex": 37,
+                              "endIndex": 49,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 37,
+                                    "endIndex": 49,
+                                    "textRun": {
+                                      "content": "Chlorophyll\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 49,
+                          "endIndex": 64,
+                          "content": [
+                            {
+                              "startIndex": 50,
+                              "endIndex": 64,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 50,
+                                    "endIndex": 64,
+                                    "textRun": {
+                                      "content": "Green pigment\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "startIndex": 64,
+                "endIndex": 80,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 64,
+                      "endIndex": 80,
+                      "textRun": {
+                        "content": "After the table\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "images": {
+    "documentId": "doc-images",
+    "title": "Images",
+    "revisionId": "rev-images",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 17,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 15,
+                      "textRun": {
+                        "content": "Figure below: ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 15,
+                      "endIndex": 16,
+                      "inlineObjectElement": {
+                        "inlineObjectId": "kix.img1",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 16,
+                      "endIndex": 17,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 17,
+                "endIndex": 33,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 17,
+                      "endIndex": 31,
+                      "textRun": {
+                        "content": "Second figure ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 31,
+                      "endIndex": 32,
+                      "inlineObjectElement": {
+                        "inlineObjectId": "kix.img2",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 32,
+                      "endIndex": 33,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 33,
+                "endIndex": 48,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 33,
+                      "endIndex": 46,
+                      "textRun": {
+                        "content": "Third figure ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 46,
+                      "endIndex": 47,
+                      "inlineObjectElement": {
+                        "inlineObjectId": "kix.img3",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 47,
+                      "endIndex": 48,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 48,
+                "endIndex": 85,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 48,
+                      "endIndex": 85,
+                      "textRun": {
+                        "content": "A paragraph with a floating picture.\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  },
+                  "positionedObjectIds": [
+                    "kix.pos1"
+                  ]
+                }
+              },
+              {
+                "startIndex": 85,
+                "endIndex": 95,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 85,
+                      "endIndex": 95,
+                      "textRun": {
+                        "content": "Last line\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {},
+          "inlineObjects": {
+            "kix.img1": {
+              "objectId": "kix.img1",
+              "inlineObjectProperties": {
+                "embeddedObject": {
+                  "imageProperties": {
+                    "contentUri": "https://lh3.googleusercontent.com/fixture-1",
+                    "sourceUri": ""
+                  },
+                  "size": {
+                    "height": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    },
+                    "width": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    }
+                  },
+                  "title": "Leaf",
+                  "description": "A green leaf"
+                }
+              }
+            },
+            "kix.img2": {
+              "objectId": "kix.img2",
+              "inlineObjectProperties": {
+                "embeddedObject": {
+                  "imageProperties": {
+                    "contentUri": "https://lh3.googleusercontent.com/fixture-2",
+                    "sourceUri": ""
+                  },
+                  "size": {
+                    "height": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    },
+                    "width": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    }
+                  },
+                  "title": "Root diagram"
+                }
+              }
+            },
+            "kix.img3": {
+              "objectId": "kix.img3",
+              "inlineObjectProperties": {
+                "embeddedObject": {
+                  "imageProperties": {
+                    "contentUri": "https://lh3.googleusercontent.com/fixture-3",
+                    "sourceUri": ""
+                  },
+                  "size": {
+                    "height": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    },
+                    "width": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "positionedObjects": {
+            "kix.pos1": {
+              "objectId": "kix.pos1",
+              "positionedObjectProperties": {
+                "positioning": {
+                  "layout": "WRAP_TEXT"
+                },
+                "embeddedObject": {
+                  "imageProperties": {
+                    "contentUri": "https://lh3.googleusercontent.com/fixture-4"
+                  },
+                  "description": "A floating sun"
+                }
+              }
+            }
+          }
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "youtube": {
+    "documentId": "doc-youtube",
+    "title": "Videos",
+    "revisionId": "rev-youtube",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 34,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 7,
+                      "textRun": {
+                        "content": "Watch ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 7,
+                      "endIndex": 18,
+                      "textRun": {
+                        "content": "the lecture",
+                        "textStyle": {
+                          "link": {
+                            "url": "https://www.youtube.com/watch?v=abc123"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 18,
+                      "endIndex": 23,
+                      "textRun": {
+                        "content": " and ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 23,
+                      "endIndex": 32,
+                      "textRun": {
+                        "content": "the recap",
+                        "textStyle": {
+                          "link": {
+                            "url": "https://youtu.be/xyz789"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 32,
+                      "endIndex": 34,
+                      "textRun": {
+                        "content": ".\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 34,
+                "endIndex": 81,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 34,
+                      "endIndex": 44,
+                      "textRun": {
+                        "content": "Embedded: ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 44,
+                      "endIndex": 80,
+                      "textRun": {
+                        "content": "https://www.youtube.com/embed/emb456",
+                        "textStyle": {
+                          "link": {
+                            "url": "https://www.youtube.com/embed/emb456"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 80,
+                      "endIndex": 81,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 81,
+                "endIndex": 104,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 81,
+                      "endIndex": 94,
+                      "textRun": {
+                        "content": "Not a video: ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 94,
+                      "endIndex": 103,
+                      "textRun": {
+                        "content": "a channel",
+                        "textStyle": {
+                          "link": {
+                            "url": "https://www.youtube.com/@someone"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 103,
+                      "endIndex": 104,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "tabs": {
+    "documentId": "doc-tabs",
+    "title": "Many tabs",
+    "revisionId": "rev-tabs",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Intro",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 16,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 16,
+                      "textRun": {
+                        "content": "First tab text\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": [
+          {
+            "tabProperties": {
+              "tabId": "t.1",
+              "title": "Details",
+              "index": 0
+            },
+            "documentTab": {
+              "body": {
+                "content": [
+                  {
+                    "endIndex": 1,
+                    "sectionBreak": {
+                      "sectionStyle": {
+                        "columnSeparatorStyle": "NONE",
+                        "contentDirection": "LEFT_TO_RIGHT",
+                        "sectionType": "CONTINUOUS"
+                      }
+                    }
+                  },
+                  {
+                    "startIndex": 1,
+                    "endIndex": 16,
+                    "paragraph": {
+                      "elements": [
+                        {
+                          "startIndex": 1,
+                          "endIndex": 16,
+                          "textRun": {
+                            "content": "Child tab text\n",
+                            "textStyle": {}
+                          }
+                        }
+                      ],
+                      "paragraphStyle": {
+                        "namedStyleType": "NORMAL_TEXT",
+                        "direction": "LEFT_TO_RIGHT"
+                      }
+                    }
+                  }
+                ]
+              },
+              "documentStyle": {},
+              "lists": {},
+              "namedStyles": {}
+            },
+            "childTabs": []
+          }
+        ]
+      },
+      {
+        "tabProperties": {
+          "tabId": "t.2",
+          "title": "Outro",
+          "index": 1
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 17,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 17,
+                      "textRun": {
+                        "content": "Second tab text\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "suggestions": {
+    "documentId": "doc-suggestions",
+    "title": "Suggestions",
+    "revisionId": "rev-suggestions",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 62,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 11,
+                      "textRun": {
+                        "content": "Kept text ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 11,
+                      "endIndex": 32,
+                      "textRun": {
+                        "content": "added by a suggestion",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.i1"
+                        ]
+                      }
+                    },
+                    {
+                      "startIndex": 32,
+                      "endIndex": 37,
+                      "textRun": {
+                        "content": " and ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 37,
+                      "endIndex": 60,
+                      "textRun": {
+                        "content": "removed by a suggestion",
+                        "textStyle": {},
+                        "suggestedDeletionIds": [
+                          "suggest.d1"
+                        ]
+                      }
+                    },
+                    {
+                      "startIndex": 60,
+                      "endIndex": 62,
+                      "textRun": {
+                        "content": ".\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 62,
+                "endIndex": 83,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 62,
+                      "endIndex": 82,
+                      "textRun": {
+                        "content": "A paragraph that is ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 82,
+                      "endIndex": 83,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.i5"
+                        ]
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 83,
+                "endIndex": 100,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 83,
+                      "endIndex": 95,
+                      "textRun": {
+                        "content": "Another new ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 95,
+                      "endIndex": 99,
+                      "textRun": {
+                        "content": "pair",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.i2",
+                          "suggest.i3"
+                        ]
+                      }
+                    },
+                    {
+                      "startIndex": 99,
+                      "endIndex": 100,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 100,
+                "endIndex": 133,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 100,
+                      "endIndex": 131,
+                      "textRun": {
+                        "content": "A picture nobody accepted yet: ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 131,
+                      "endIndex": 132,
+                      "inlineObjectElement": {
+                        "inlineObjectId": "kix.img9",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.i4"
+                        ]
+                      }
+                    },
+                    {
+                      "startIndex": 132,
+                      "endIndex": 133,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {},
+          "inlineObjects": {
+            "kix.img9": {
+              "objectId": "kix.img9",
+              "inlineObjectProperties": {
+                "embeddedObject": {
+                  "imageProperties": {
+                    "contentUri": "https://lh3.googleusercontent.com/fixture-9",
+                    "sourceUri": ""
+                  },
+                  "size": {
+                    "height": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    },
+                    "width": {
+                      "magnitude": 100,
+                      "unit": "PT"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "inserted_paragraph": {
+    "documentId": "doc-inserted",
+    "title": "Inserted paragraph",
+    "revisionId": "rev-inserted",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 8,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 8,
+                      "textRun": {
+                        "content": "Before\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 31,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 8,
+                      "endIndex": 31,
+                      "textRun": {
+                        "content": "A wholly new paragraph\n",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.p1"
+                        ]
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 31,
+                "endIndex": 37,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 31,
+                      "endIndex": 37,
+                      "textRun": {
+                        "content": "After\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "merged_cells": {
+    "documentId": "doc-merged",
+    "title": "Merged cells",
+    "revisionId": "rev-merged",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 20,
+                "table": {
+                  "rows": 2,
+                  "columns": 2,
+                  "tableRows": [
+                    {
+                      "startIndex": 2,
+                      "endIndex": 13,
+                      "tableCells": [
+                        {
+                          "startIndex": 3,
+                          "endIndex": 11,
+                          "content": [
+                            {
+                              "startIndex": 4,
+                              "endIndex": 11,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 4,
+                                    "endIndex": 11,
+                                    "textRun": {
+                                      "content": "Header\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 2
+                          }
+                        },
+                        {
+                          "startIndex": 11,
+                          "endIndex": 13,
+                          "content": [
+                            {
+                              "startIndex": 12,
+                              "endIndex": 13,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 12,
+                                    "endIndex": 13,
+                                    "textRun": {
+                                      "content": "\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 13,
+                      "endIndex": 20,
+                      "tableCells": [
+                        {
+                          "startIndex": 14,
+                          "endIndex": 17,
+                          "content": [
+                            {
+                              "startIndex": 15,
+                              "endIndex": 17,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 15,
+                                    "endIndex": 17,
+                                    "textRun": {
+                                      "content": "A\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 17,
+                          "endIndex": 20,
+                          "content": [
+                            {
+                              "startIndex": 18,
+                              "endIndex": 20,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 18,
+                                    "endIndex": 20,
+                                    "textRun": {
+                                      "content": "B\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "merged_rows": {
+    "documentId": "doc-merged-rows",
+    "title": "Merged rows",
+    "revisionId": "rev-merged-rows",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 40,
+                "table": {
+                  "rows": 3,
+                  "columns": 2,
+                  "tableRows": [
+                    {
+                      "startIndex": 2,
+                      "endIndex": 15,
+                      "tableCells": [
+                        {
+                          "startIndex": 3,
+                          "endIndex": 10,
+                          "content": [
+                            {
+                              "startIndex": 4,
+                              "endIndex": 10,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 4,
+                                    "endIndex": 10,
+                                    "textRun": {
+                                      "content": "Group\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 2,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 10,
+                          "endIndex": 15,
+                          "content": [
+                            {
+                              "startIndex": 11,
+                              "endIndex": 15,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 11,
+                                    "endIndex": 15,
+                                    "textRun": {
+                                      "content": "Top\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 15,
+                      "endIndex": 26,
+                      "tableCells": [
+                        {
+                          "startIndex": 16,
+                          "endIndex": 18,
+                          "content": [
+                            {
+                              "startIndex": 17,
+                              "endIndex": 18,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 17,
+                                    "endIndex": 18,
+                                    "textRun": {
+                                      "content": "\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 18,
+                          "endIndex": 26,
+                          "content": [
+                            {
+                              "startIndex": 19,
+                              "endIndex": 26,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 19,
+                                    "endIndex": 26,
+                                    "textRun": {
+                                      "content": "Middle\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 26,
+                      "endIndex": 40,
+                      "tableCells": [
+                        {
+                          "startIndex": 27,
+                          "endIndex": 33,
+                          "content": [
+                            {
+                              "startIndex": 28,
+                              "endIndex": 33,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 28,
+                                    "endIndex": 33,
+                                    "textRun": {
+                                      "content": "Left\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 33,
+                          "endIndex": 40,
+                          "content": [
+                            {
+                              "startIndex": 34,
+                              "endIndex": 40,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 34,
+                                    "endIndex": 40,
+                                    "textRun": {
+                                      "content": "Right\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "rules_and_chips": {
+    "documentId": "doc-rules",
+    "title": "Rules and chips",
+    "revisionId": "rev-rules",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 16,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 16,
+                      "textRun": {
+                        "content": "Above the rule\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 16,
+                "endIndex": 18,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 16,
+                      "endIndex": 17,
+                      "horizontalRule": {
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 17,
+                      "endIndex": 18,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT"
+                  }
+                }
+              },
+              {
+                "startIndex": 18,
+                "endIndex": 19,
+                "tableOfContents": {
+                  "content": []
+                }
+              },
+              {
+                "startIndex": 19,
+                "endIndex": 31,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 19,
+                      "endIndex": 23,
+                      "textRun": {
+                        "content": "Ask ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 23,
+                      "endIndex": 24,
+                      "person": {
+                        "personId": "kix.p1",
+                        "personProperties": {
+                          "name": "Author",
+                          "email": "author@example.com"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 23,
+                      "endIndex": 30,
+                      "textRun": {
+                        "content": " about ",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 31,
+                      "endIndex": 32,
+                      "richLink": {
+                        "richLinkId": "kix.rl1",
+                        "richLinkProperties": {
+                          "title": "Lab handout",
+                          "uri": "https://example.com/handout"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 30,
+                      "endIndex": 31,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "footnotes": {
+    "documentId": "doc-footnotes",
+    "title": "Footnotes",
+    "revisionId": "rev-footnotes",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 16,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 14,
+                      "textRun": {
+                        "content": "A claim here.",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 14,
+                      "endIndex": 15,
+                      "footnoteReference": {
+                        "footnoteId": "kix.fn1",
+                        "footnoteNumber": "1",
+                        "textStyle": {
+                          "baselineOffset": "SUPERSCRIPT"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 15,
+                      "endIndex": 16,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {},
+          "footnotes": {
+            "kix.fn1": {
+              "footnoteId": "kix.fn1",
+              "content": [
+                {
+                  "startIndex": 0,
+                  "endIndex": 26,
+                  "paragraph": {
+                    "elements": [
+                      {
+                        "startIndex": 0,
+                        "endIndex": 26,
+                        "textRun": {
+                          "content": " The source of the claim.\n",
+                          "textStyle": {}
+                        }
+                      }
+                    ],
+                    "paragraphStyle": {
+                      "namedStyleType": "NORMAL_TEXT",
+                      "direction": "LEFT_TO_RIGHT"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "scripts": {
+    "documentId": "doc-scripts",
+    "title": "Scripts",
+    "revisionId": "rev-scripts",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 9,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 7,
+                      "textRun": {
+                        "content": "E = mc",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 7,
+                      "endIndex": 8,
+                      "textRun": {
+                        "content": "2",
+                        "textStyle": {
+                          "baselineOffset": "SUPERSCRIPT"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 8,
+                      "endIndex": 9,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 13,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 9,
+                      "endIndex": 10,
+                      "textRun": {
+                        "content": "H",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 10,
+                      "endIndex": 11,
+                      "textRun": {
+                        "content": "2",
+                        "textStyle": {
+                          "baselineOffset": "SUBSCRIPT"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 11,
+                      "endIndex": 13,
+                      "textRun": {
+                        "content": "O\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  }
+}

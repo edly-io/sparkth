@@ -1904,6 +1904,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storyboard/change-sets/{change_set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Change Set
+         * @description Get what the course card shows for a change set.
+         *
+         *     Args:
+         *         change_set_id: The change set's id.
+         *         user_id: The author the change set must belong to.
+         *         session: The database session.
+         *
+         *     Returns:
+         *         The change set's course card fields, and its course key and unsettled parts once applied.
+         */
+        get: operations["get_change_set_api_v1_storyboard_change_sets__change_set_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storyboard/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Storyboards
+         * @description Attach the storyboards that the pasted links point to, reporting an error per link.
+         *
+         *     Args:
+         *         request: The pasted links.
+         *         user_id: The author the documents are attached for.
+         *         session: The database session.
+         *
+         *     Returns:
+         *         The documents attached and the links that were not.
+         */
+        post: operations["attach_storyboards_api_v1_storyboard_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/me": {
         parameters: {
             query?: never;
@@ -2121,6 +2177,45 @@ export interface components {
             name?: string | null;
         };
         /**
+         * AppliedChangeStatus
+         * @description How a change stands once a writer has applied it.
+         *
+         *     A not-verified change was written, but its block cannot be read back to be checked.
+         * @enum {string}
+         */
+        AppliedChangeStatus: "applied" | "differs" | "not_verified" | "failed";
+        /**
+         * AttachLinkError
+         * @description Why a pasted link could not be attached as a storyboard.
+         * @enum {string}
+         */
+        AttachLinkError: "not_recognised" | "source_not_connected" | "not_readable" | "format_not_supported";
+        /**
+         * AttachStoryboardsRequest
+         * @description The links an author pasted to attach as storyboards.
+         *
+         *     Attributes:
+         *         links: The pasted links, at least one; each is stripped of whitespace and must not be blank.
+         */
+        AttachStoryboardsRequest: {
+            /** Links */
+            links: string[];
+        };
+        /**
+         * AttachStoryboardsResponse
+         * @description What came of pasting links, link by link.
+         *
+         *     Attributes:
+         *         documents: The storyboards attached, in the order their links first appeared.
+         *         errors: The links that were not attached, in the order they first appeared.
+         */
+        AttachStoryboardsResponse: {
+            /** Documents */
+            documents: components["schemas"]["AttachedStoryboard"][];
+            /** Errors */
+            errors: components["schemas"]["StoryboardLinkError"][];
+        };
+        /**
          * AttachedDocumentResponse
          * @description Document info returned by the list-attachments endpoint.
          */
@@ -2133,6 +2228,23 @@ export interface components {
             size: number | null;
             /** Source */
             source: string | null;
+        };
+        /**
+         * AttachedStoryboard
+         * @description A storyboard attached as a document.
+         *
+         *     Attributes:
+         *         id: The document's id.
+         *         name: The storyboard's title in its source.
+         *         source: The source of the document, always the storyboard plugin's name.
+         */
+        AttachedStoryboard: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
         };
         /**
          * AuditEventPage
@@ -2352,6 +2464,68 @@ export interface components {
          */
         Bucket: "day" | "week" | "month";
         /**
+         * ChangeSetKind
+         * @description Whether a set of changes creates a course or updates one.
+         * @enum {string}
+         */
+        ChangeSetKind: "create" | "update";
+        /**
+         * ChangeSetPreview
+         * @description A change set as the course card shows it: the course, how far it is built and what the author must look at.
+         *
+         *     Attributes:
+         *         id: The change set's id.
+         *         kind: Whether the changes create a course or update one.
+         *         status: Where the change set stands between its proposal and its application.
+         *         flags: What needs the author's attention.
+         *         destination_lms: The name of the LMS the course is built in, translated.
+         *         course_key: The key of the storyboard course in the LMS once its run exists, or None.
+         *         studio_url: The address of the course outline in the LMS's authoring app, or None when it was not kept.
+         *         unsettled_parts: The parts that were not created, were changed in the LMS or could not be verified.
+         *         course_title: The course's title, or None when it cannot be read.
+         *         course_run: The course run the author named, or None when no run is given.
+         *         module_count: The number of modules the course has.
+         *         modules_written: The number of modules written so far.
+         *         questions: The critical flags the author must answer before the build goes on.
+         *         review_groups: The review-later flags, grouped for the author: the course first, then each module.
+         */
+        ChangeSetPreview: {
+            /** Course Key */
+            course_key: string | null;
+            /** Course Run */
+            course_run: string | null;
+            /** Course Title */
+            course_title: string | null;
+            /** Destination Lms */
+            destination_lms: string;
+            /** Flags */
+            flags: components["schemas"]["StoryboardFlag"][];
+            /** Id */
+            id: number;
+            kind: components["schemas"]["ChangeSetKind"];
+            /** Module Count */
+            module_count: number;
+            /** Modules Written */
+            modules_written: number;
+            /** Questions */
+            questions: components["schemas"]["StoryboardFlag"][];
+            /** Review Groups */
+            review_groups: components["schemas"]["ReviewGroup"][];
+            status: components["schemas"]["ChangeSetStatus"];
+            /** Studio Url */
+            studio_url: string | null;
+            /** Unsettled Parts */
+            unsettled_parts: components["schemas"]["UnsettledPart"][];
+        };
+        /**
+         * ChangeSetStatus
+         * @description Where a set of changes stands between its proposal and its application.
+         *
+         *     A building change set has its course run, and its chunks are being written.
+         * @enum {string}
+         */
+        ChangeSetStatus: "proposed" | "building" | "applied" | "partly_applied" | "stale" | "cancelled";
+        /**
          * ChartKind
          * @description How an Explore result is drawn.
          * @enum {string}
@@ -2558,6 +2732,11 @@ export interface components {
              */
             temperature: number;
             /**
+             * Time Zone
+             * @description The IANA name of the time zone the turn was sent from, such as Asia/Karachi. A name the server does not know is treated as absent.
+             */
+            time_zone?: string | null;
+            /**
              * Turn Id
              * @description Client-generated id for this turn, used to stop it while it streams.
              */
@@ -2696,6 +2875,26 @@ export interface components {
             sync_status: string;
         };
         /**
+         * ElementReference
+         * @description A pointer to a storyboard element, or to a part of its text.
+         *
+         *     Attributes:
+         *         element_id: The id of the storyboard element, such as `12.4`.
+         *         excerpt: The part of the element's text the reference holds, copied exactly, or None for the whole element.
+         */
+        ElementReference: {
+            /**
+             * Element Id
+             * @description The id of the storyboard element to place, such as '12.4'.
+             */
+            element_id: string;
+            /**
+             * Excerpt
+             * @description Only when the node holds part of the element: that part, copied exactly. Send null, or leave this out, to place the whole element.
+             */
+            excerpt?: string | null;
+        };
+        /**
          * EventCatalogEntry
          * @description An event type and its payload fields, merged across versions.
          */
@@ -2804,6 +3003,18 @@ export interface components {
          * @enum {string}
          */
         FilterFieldType: "string" | "enum" | "boolean" | "integer";
+        /**
+         * FlagKind
+         * @description Why a part of a storyboard needs the author's attention.
+         * @enum {string}
+         */
+        FlagKind: "missing" | "ambiguous" | "unsupported" | "conflict" | "destructive";
+        /**
+         * FlagSeverity
+         * @description How urgently the author must act on a flag.
+         * @enum {string}
+         */
+        FlagSeverity: "critical" | "review_later";
         /**
          * FolderRagStatusResponse
          * @description RAG processing status for all files in a folder.
@@ -3455,6 +3666,37 @@ export interface components {
             email: string;
         };
         /**
+         * ReviewGroup
+         * @description The review-later flags of the course settings or of one module.
+         *
+         *     Attributes:
+         *         module: The module's number, counted from 1, or None for the course settings and front matter.
+         *         title: The module's title, or None for the course settings or when the title is unknown.
+         *         items: The flags, in the order they were raised.
+         */
+        ReviewGroup: {
+            /** Items */
+            items: components["schemas"]["ReviewItem"][];
+            /** Module */
+            module: number | null;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ReviewItem
+         * @description One review-later flag, as the course card lists it.
+         *
+         *     Attributes:
+         *         unit: The title of the unit, subsection or section the flag names, or None when it names no known part.
+         *         message: What the author needs to know.
+         */
+        ReviewItem: {
+            /** Message */
+            message: string;
+            /** Unit */
+            unit: string | null;
+        };
+        /**
          * RoleAssignmentListResponse
          * @description The role assignments of one page of users, with how many users there are across all pages.
          */
@@ -3593,6 +3835,70 @@ export interface components {
             team_name?: string | null;
         };
         /**
+         * StoryboardFlag
+         * @description Something in the storyboards that needs the author's attention.
+         *
+         *     Attributes:
+         *         kind: Why the flag is raised.
+         *         severity: Whether the course waits for the author's answer or the author checks the flag later.
+         *         message: What the author needs to know, in the agent's words.
+         *         references: The storyboard elements the flag is about.
+         *         node_key: The key of the component the flag leaves out of the course, or None.
+         *         kept_node_key: The key of the outline node the flag is about while the node stays in the course, or None.
+         */
+        StoryboardFlag: {
+            /**
+             * Kept Node Key
+             * @description The key of the outline node this flag is about and keeps in the course, if any. Set at most one of node_key and kept_node_key.
+             */
+            kept_node_key?: string | null;
+            /** @description Why the flag is raised. */
+            kind: components["schemas"]["FlagKind"];
+            /**
+             * Message
+             * @description What the author needs to know, in your words.
+             */
+            message: string;
+            /**
+             * Node Key
+             * @description The key of the component this flag leaves out of the course, if any. A section, subsection or unit is never left out. Set at most one of node_key and kept_node_key.
+             */
+            node_key?: string | null;
+            /**
+             * References
+             * @description The elements the flag is about.
+             * @default []
+             */
+            references: components["schemas"]["ElementReference"][];
+            /**
+             * @description critical only when the author must choose between alternatives that change what learners get and no choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth builds the part and lists the flag for the author to check later. A conflict or destructive flag is always critical.
+             * @default review_later
+             */
+            severity: components["schemas"]["FlagSeverity"];
+        };
+        /**
+         * StoryboardLinkError
+         * @description Why one pasted link was not attached.
+         *
+         *     Attributes:
+         *         link: The link as pasted, without surrounding whitespace.
+         *         error: The reason the link was refused.
+         *         source: The label of the source that recognised the link, for a link it could not read.
+         *         readers: The labels of the sources Sparkth can read, only for a link that no source recognises.
+         */
+        StoryboardLinkError: {
+            error: components["schemas"]["AttachLinkError"];
+            /** Link */
+            link: string;
+            /**
+             * Readers
+             * @default []
+             */
+            readers: string[];
+            /** Source */
+            source?: string | null;
+        };
+        /**
          * SummaryCount
          * @description A figure's count for a period and for the equal-length period before it.
          */
@@ -3686,6 +3992,25 @@ export interface components {
          * @enum {string}
          */
         ToolExecutionStatus: "running" | "done" | "failed";
+        /**
+         * UnsettledPart
+         * @description One part of the course that was not created, was changed in the LMS or could not be verified.
+         *
+         *     Attributes:
+         *         title: The part's title, or None when it has none.
+         *         unit_title: The title of the unit an untitled component is in, or None for any other part.
+         *         kind: The kind of course part, e.g. `unit` or `video`.
+         *         status: How the part stands: failed, differs or not verified.
+         */
+        UnsettledPart: {
+            /** Kind */
+            kind: string;
+            status: components["schemas"]["AppliedChangeStatus"];
+            /** Title */
+            title: string | null;
+            /** Unit Title */
+            unit_title: string | null;
+        };
         /**
          * UpdatePluginRequest
          * @description Request model for turning a plugin on or off, for the calling user or for everyone.
@@ -7446,6 +7771,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RagSourcesResponse"];
+                };
+            };
+        };
+    };
+    get_change_set_api_v1_storyboard_change_sets__change_set_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_set_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeSetPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_storyboards_api_v1_storyboard_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachStoryboardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachStoryboardsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
