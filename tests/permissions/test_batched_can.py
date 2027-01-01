@@ -133,7 +133,7 @@ async def test_grant_of_another_permission_does_not_answer(session: AsyncSession
     assert answers == [False, True]
 
 
-async def test_soft_deleted_grants_answer_nothing(session: AsyncSession) -> None:
+async def test_soft_deleted_assignment_and_membership_answer_nothing(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     own_role = await make_role(session, "own-reader", [GROUP_READ.name])
     group_role = await make_role(session, "group-reader", [GROUP_READ.name])
