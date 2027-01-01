@@ -187,7 +187,7 @@ class RoleNotFound(Exception):
 ```
 6. A module:
 ```python
-"""Role grants: assigning, revoking and reading a role's assignments.
+"""Role assignments: assigning, revoking and reading them, and removing the ones scoped to an object.
 
 Reads return only active assignments.
 """
