@@ -1,32 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
+import { historyEvent } from "@/tests/audit";
 import { renderWithIntl } from "@/tests/intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
 
 import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistoryEvent";
 
-function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
-  return {
-    id: 1,
-    category: "group",
-    action: "created",
-    occurred_at: "2026-12-01T09:30:00Z",
-    outcome: "success",
-    source: "rest",
-    actor_type: "user",
-    actor_id: "1",
-    actor_label: "Alice",
-    target_type: "group",
-    target_id: "5",
-    target_label: "Reviewers",
-    old_values: null,
-    new_values: null,
-    ...fields,
-  };
-}
+const GROUP_EVENT = {
+  category: "group",
+  target_type: "group",
+  target_id: "5",
+  target_label: "Reviewers",
+};
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
-  return renderWithIntl(<GroupHistoryEvent event={event(fields)} />);
+  return renderWithIntl(<GroupHistoryEvent event={historyEvent({ ...GROUP_EVENT, ...fields })} />);
 }
 
 const COURSE_EDITOR = { role_id: 3, role: "course_editor", scope: "global", scope_object_id: null };

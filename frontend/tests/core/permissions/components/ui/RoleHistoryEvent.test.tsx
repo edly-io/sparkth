@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
+import { historyEvent } from "@/tests/audit";
 import { renderWithIntl } from "@/tests/intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
 import type { PermissionResponse } from "@/core/permissions/types";
@@ -16,28 +17,12 @@ const SYNC: PermissionResponse = {
   scopes: ["global"],
 };
 
-function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
-  return {
-    id: 1,
-    category: "role",
-    action: "created",
-    occurred_at: "2026-12-01T09:30:00Z",
-    outcome: "success",
-    source: "rest",
-    actor_type: "user",
-    actor_id: "1",
-    actor_label: "Alice",
-    target_type: "role",
-    target_id: "7",
-    target_label: null,
-    old_values: null,
-    new_values: null,
-    ...fields,
-  };
-}
+const ROLE_EVENT = { category: "role", target_type: "role", target_id: "7" };
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
-  return renderWithIntl(<RoleHistoryEvent event={event(fields)} permissions={[SYNC]} />);
+  return renderWithIntl(
+    <RoleHistoryEvent event={historyEvent({ ...ROLE_EVENT, ...fields })} permissions={[SYNC]} />,
+  );
 }
 
 const ASSIGNED_TO_SARA = {
