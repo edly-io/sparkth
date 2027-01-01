@@ -77,11 +77,19 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
 }
 
 /**
- * A table of the groups, then the people, given the role `roleId`: who, where it applies and since
- * when. Each kind loads a page at a time. With `canRemove`, each row offers to take the role away,
- * after asking.
+ * A table of the groups, then the people, given a role: who, where it applies and since when.
+ *
+ * Loads each kind a page at a time, and revokes the role from an assignee after asking.
  */
-export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
+export function RoleAssignees({
+  roleId,
+  canRevoke,
+}: {
+  /** The role whose assignees the table lists. */
+  roleId: number;
+  /** Whether each row offers Revoke. */
+  canRevoke: boolean;
+}) {
   const t = useTranslations("permissions.roles.detail.assignees");
   const tForm = useTranslations("permissions.form");
   const tList = useTranslations("permissions.list");
@@ -103,22 +111,22 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
   const { getRef, focus } = useFocusByKey();
 
-  const [removing, setRemoving] = useState<Assignee | null>(null);
+  const [revoking, setRevoking] = useState<Assignee | null>(null);
 
-  const confirmRemove = async (assignee: Assignee) => {
+  const confirmRevoke = async (assignee: Assignee) => {
     if (!token) throw new Error("not signed in");
     const isGroup = assignee.username === null;
     const revoke = isGroup ? revokeGroupRoleAssignment : revokeUserRoleAssignment;
     try {
       await revoke(token, roleId, assignee.assignmentId);
     } catch (error) {
-      // Someone else already took it away: the row goes all the same.
+      // Someone else already revoked it: the row goes all the same.
       if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
     }
     const index = assignees.indexOf(assignee);
     const neighbour = assignees[index + 1] ?? assignees[index - 1];
     (isGroup ? groups : people).remove(assignee);
-    setRemoving(null);
+    setRevoking(null);
     focus(neighbour ? neighbour.key : EMPTY_LIST_FOCUS_KEY);
   };
 
@@ -205,11 +213,11 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
             </>
           )}
           action={
-            canRemove
+            canRevoke
               ? {
-                  button: t("remove.button"),
-                  getLabel: (assignee) => t("remove.label", { name: assignee.name }),
-                  onClick: setRemoving,
+                  button: t("revoke.button"),
+                  getLabel: (assignee) => t("revoke.label", { name: assignee.name }),
+                  onClick: setRevoking,
                 }
               : undefined
           }
@@ -238,31 +246,31 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           </Button>
         )}
       </div>
-      {removing && (
+      {revoking && (
         <ConfirmDialog
-          title={t("remove.title", { name: removing.name })}
+          title={t("revoke.title", { name: revoking.name })}
           description={
             <>
-              {t(removing.username === null ? "remove.group" : "remove.person", {
-                name: removing.name,
-                where: formatWhere(removing),
+              {t(revoking.username === null ? "revoke.group" : "revoke.person", {
+                name: revoking.name,
+                where: formatWhere(revoking),
               })}
-              {removing.userId !== null && removing.userId === user?.id && (
-                <strong className="mt-2 block">{t("remove.ownAccess")}</strong>
+              {revoking.userId !== null && revoking.userId === user?.id && (
+                <strong className="mt-2 block">{t("revoke.ownAccess")}</strong>
               )}
-              {removing.appliesToOwnRecords && (
+              {revoking.appliesToOwnRecords && (
                 <strong className="mt-2 block">
-                  {t("remove.ownRecords", { name: removing.name })}
+                  {t("revoke.ownRecords", { name: revoking.name })}
                 </strong>
               )}
             </>
           }
-          confirmLabel={t("remove.confirm")}
-          pendingLabel={t("remove.pending")}
+          confirmLabel={t("revoke.confirm")}
+          pendingLabel={t("revoke.pending")}
           cancelLabel={tForm("cancel")}
-          errorMessage={t("remove.failed")}
-          onConfirm={() => confirmRemove(removing)}
-          onClose={() => setRemoving(null)}
+          errorMessage={t("revoke.failed")}
+          onConfirm={() => confirmRevoke(revoking)}
+          onClose={() => setRevoking(null)}
         />
       )}
     </div>

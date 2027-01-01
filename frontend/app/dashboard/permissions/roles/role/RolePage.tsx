@@ -185,7 +185,7 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
           ))}
         </TabsList>
         <TabsContent value="assignees">
-          <RoleAssignees roleId={role.id} canRemove={canRevoke} />
+          <RoleAssignees roleId={role.id} canRevoke={canRevoke} />
         </TabsContent>
         <TabsContent value="permissions">
           {permissionList.status === "loading" && (
