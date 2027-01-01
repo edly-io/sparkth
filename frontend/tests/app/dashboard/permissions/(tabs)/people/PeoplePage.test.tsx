@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { answerPermissionChecks } from "@/tests/permissions";
 import { ApiRequestError } from "@/lib/api";
 import type { RoleAssignmentListResponse, RoleAssignmentResponse } from "@/core/permissions/types";
 
@@ -71,9 +72,7 @@ describe("PeoplePage", () => {
   });
 
   it("links to assigning a role to someone who may", async () => {
-    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
-      Promise.resolve(checks.map(({ permission }) => permission !== "role.revoke")),
-    );
+    answerPermissionChecks(["role.revoke"]);
     listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
     renderWithIntl(<PeoplePage />);
 
@@ -84,9 +83,7 @@ describe("PeoplePage", () => {
   });
 
   it("offers no Assign role to someone the Assign role page would turn away", async () => {
-    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
-      Promise.resolve(checks.map(({ permission }) => permission !== "user.read")),
-    );
+    answerPermissionChecks(["user.read"]);
     listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
     renderWithIntl(<PeoplePage />);
 
