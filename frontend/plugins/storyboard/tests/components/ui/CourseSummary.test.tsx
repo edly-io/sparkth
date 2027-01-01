@@ -236,6 +236,45 @@ describe("CourseSummary", () => {
     expect(within(untitled).getByText("Endgames")).toBeInTheDocument();
   });
 
+  it("keeps the full address in the link of a review item", async () => {
+    const address = "https://cdn.example.com/files/Lesson%20Plan.pdf?v=2";
+    reply(
+      createSummary({
+        status: "applied",
+        review_groups: [
+          {
+            module: 2,
+            title: "Openings",
+            items: [createItem(`Check ${address}.`, "Fork puzzle")],
+          },
+        ],
+      }),
+    );
+    renderSummary("Confirm");
+
+    const link = await screen.findByRole("link", { name: "Lesson Plan.pdf" });
+    expect(link).toHaveAttribute("href", address);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link.closest("li")).toHaveTextContent("Fork puzzle Check Lesson Plan.pdf.");
+    expect(screen.queryByText(address, { exact: false })).toBeNull();
+  });
+
+  it("labels a link in a question by its host when it has no file name", async () => {
+    const address = "https://docs.google.com/document/d/1AbC/edit";
+    reply(
+      createSummary({
+        status: "building",
+        questions: [createQuestion(`Is ${address} the final draft?`)],
+      }),
+    );
+    renderSummary("Confirm");
+
+    const link = await screen.findByRole("link", { name: "docs.google.com" });
+    expect(link).toHaveAttribute("href", address);
+    expect(link.closest("li")).toHaveTextContent("Is docs.google.com the final draft?");
+  });
+
   it("lists the review-later flags of a partly applied course", async () => {
     reply(
       createSummary({

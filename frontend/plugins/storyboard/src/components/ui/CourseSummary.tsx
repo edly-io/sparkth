@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useAuth } from "@/lib/auth/hooks";
@@ -9,6 +9,7 @@ import { Card } from "@/lib/components/ui/Card";
 import type { ProposedCallViewProps } from "@/plugins/compose/lib";
 import { getChangeSet } from "@/plugins/storyboard/src/client";
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
+import { getLinkLabel, splitLinks } from "@/plugins/storyboard/src/links";
 
 type ReviewGroup = ChangeSetPreview["review_groups"][number];
 type Status = ChangeSetPreview["status"];
@@ -94,6 +95,29 @@ function SummarySection({ title, children }: { title: string; children: ReactNod
   );
 }
 
+/** A message in which every `http` or `https` address is a link, in a new tab, under a short label. */
+function LinkedMessage({ message }: { message: string }) {
+  return (
+    <>
+      {splitLinks(message).map((part, index) =>
+        part.url === undefined ? (
+          <Fragment key={index}>{part.text}</Fragment>
+        ) : (
+          <a
+            key={index}
+            href={part.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            {getLinkLabel(part.url)}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
+
 /** The critical questions the author must answer before the build goes on. */
 function QuestionsView({ questions }: { questions: ChangeSetPreview["questions"] }) {
   const t = useTranslations("storyboard.summary");
@@ -101,7 +125,9 @@ function QuestionsView({ questions }: { questions: ChangeSetPreview["questions"]
     <SummarySection title={t("questionsTitle")}>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {questions.map((question, index) => (
-          <li key={index}>{question.message}</li>
+          <li key={index}>
+            <LinkedMessage message={question.message} />
+          </li>
         ))}
       </ul>
     </SummarySection>
@@ -124,7 +150,9 @@ function ReviewGroupView({ group }: { group: ReviewGroup }) {
         {group.items.map((item, index) => (
           <li key={index}>
             {item.unit && <span className="font-medium">{item.unit} </span>}
-            <span>{item.message}</span>
+            <span>
+              <LinkedMessage message={item.message} />
+            </span>
           </li>
         ))}
       </ul>
@@ -222,7 +250,8 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
  * course exists and, once the course is being written, how many modules are written. Shows the critical
  * questions whenever there are any. Once the course is applied, partly applied or stale, it shows the parts
  * that were not created, were changed by Studio or could not be verified, and the review-later flags grouped
- * by module. Never shows the outline or the instructions.
+ * by module. An address in a question or a flag is a link to that address, under a short label. Never shows
+ * the outline or the instructions.
  * - While the author's approval is answered and the course is being built, it loads the course again every
  *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.
  * - While the change set loads it says so; when it cannot be loaded, or the call names no change set, it says
