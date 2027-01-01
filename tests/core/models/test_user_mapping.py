@@ -1,4 +1,4 @@
-"""The stored record of which LMS user a Sparkth user is: its unique keys and its column types."""
+"""Tests for the stored record of which LMS user a Sparkth user is."""
 
 from typing import Any
 
