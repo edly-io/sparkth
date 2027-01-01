@@ -273,8 +273,11 @@ next one. It lets a bug that QA finds be fixed in the release, without the unfin
    with the version in its `release` input to deploy it to QA.
 3. To fix a bug in the release, merge the fix to `main` first, then cherry-pick it to the release
    branch through a pull request. Run **Deploy qa** again once the image is published.
-4. To release, push the tag `v<version>` on the newest commit of the release branch. The tag
-   deploys to PROD.
+4. To release, push the tag `v<version>` on the newest commit of the release branch, once the
+   image of that commit is published and QA has tested it. The tag reuses the `release-<version>`
+   image instead of building a new one, so PROD runs the release branch's image. The run fails, and
+   nothing is deployed, when that image is not built from the tagged commit. The tag deploys to
+   PROD.
 
 A bug found after a version is released is fixed on a new release branch. In this procedure,
 `<version>` is the next patch version, e.g. `0.4.1` after `0.4.0`. Follow steps 2 to 4 with that
