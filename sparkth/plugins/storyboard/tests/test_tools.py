@@ -76,6 +76,7 @@ async def test_reading_lists_the_course_map_and_not_every_paragraph(session: Asy
     source.suggestions = 2
     source.extra_elements = (
         create_element(f"{document_id}.7", "A paragraph of the lesson."),
+        *(create_element(f"{document_id}.{index}", "More of the lesson.") for index in (20, 21, 22)),
         create_element(
             f"{document_id}.8", kind=ElementKind.TABLE, children=(create_cell(f"{document_id}.9", 0, 1, "A"),)
         ),

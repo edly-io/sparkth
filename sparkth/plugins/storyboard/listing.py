@@ -8,11 +8,14 @@ from sparkth.plugins.storyboard.answer_marks import get_marked_text_color_or_non
 from sparkth.plugins.storyboard.enums import ElementKind
 from sparkth.plugins.storyboard.lib.schemas import FailedNode
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement, TextRun
-from sparkth.plugins.storyboard.references import get_element_text
+from sparkth.plugins.storyboard.references import get_element_text, get_self_and_descendants
 from sparkth.plugins.storyboard.types import ChunkRanges
 
 # The most characters of an element's text that a line of the course map or of the module list shows.
 _MAP_TEXT_LIMIT = 80
+
+# How many top-level elements open a storyboard as its front matter, whose tables the course map lists in full.
+_FRONT_MATTER_SIZE = 10
 
 # The kinds whose listing line carries a level after the kind.
 _LEVELLED_KINDS = frozenset({ElementKind.HEADING, ElementKind.LIST_ITEM})
@@ -150,22 +153,33 @@ def _get_course_map_line(element: StoryboardElement) -> str:
 def _get_course_map_lines(storyboard: Storyboard) -> list[str]:
     """Get the lines of one storyboard's part of the course map, after its header.
 
+    A table of the front matter is listed in full, each cell with its id, because the course's title and details are
+    often in one, and the agent cites the cell that holds each.
+
     Args:
         storyboard: The storyboard as it was read.
 
     Returns:
         A line for the first element of the storyboard, for each heading at any depth and for each top-level table, in
-        reading order.
+        reading order; each table of the front matter with every element it holds.
     """
     top_level_ids = {element.id for element in storyboard.elements}
     first_id = storyboard.elements[0].id if storyboard.elements else None
-    return [
-        _get_course_map_line(element)
-        for element in storyboard.all_elements
-        if element.id == first_id
-        or element.kind == ElementKind.HEADING
-        or (element.kind == ElementKind.TABLE and element.id in top_level_ids)
+    front_tables = [
+        element for element in storyboard.elements[:_FRONT_MATTER_SIZE] if element.kind == ElementKind.TABLE
     ]
+    in_front_tables = {part.id for table in front_tables for part in get_self_and_descendants(table)}
+    lines: list[str] = []
+    for element in storyboard.all_elements:
+        if element in front_tables:
+            lines.extend(get_element_listing_lines([element]))
+        elif element.id not in in_front_tables and (
+            element.id == first_id
+            or element.kind == ElementKind.HEADING
+            or (element.kind == ElementKind.TABLE and element.id in top_level_ids)
+        ):
+            lines.append(_get_course_map_line(element))
+    return lines
 
 
 def get_course_map_lines(storyboards: Sequence[Storyboard]) -> list[str]:
@@ -176,7 +190,8 @@ def get_course_map_lines(storyboards: Sequence[Storyboard]) -> list[str]:
 
     Returns:
         For each storyboard its header line, then a line for its first element, for each heading at any depth, without
-        its children, and for each top-level table with the start of its whole text.
+        its children, and for each top-level table with the start of its whole text; a table of the front matter is
+        listed in full.
     """
     return [
         line
