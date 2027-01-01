@@ -121,7 +121,12 @@ async def test_answer_question_returns_no_files_response_when_no_files_resolved(
     with patch("sparkth.plugins.slack.rag._resolve_document_ids_for_sources", new_callable=AsyncMock) as resolver:
         resolver.return_value = []
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="q", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="q",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert response_type == ResponseType.NO_FILES_RESOLVED
@@ -141,7 +146,12 @@ async def test_answer_question_returns_file_not_found_on_drive_file_not_found_er
         resolver.return_value = [10]
         mock_retrieve.side_effect = DocumentNotFoundError("missing")
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="q", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="q",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert answer == str(DRIVE_FILE_NOT_FOUND_MESSAGE)
@@ -161,7 +171,12 @@ async def test_answer_question_returns_not_ready_on_rag_not_ready_error() -> Non
         resolver.return_value = [10]
         mock_retrieve.side_effect = RAGNotReadyError(10, "processing")
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="q", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="q",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert answer == str(RAG_NOT_READY_MESSAGE)
@@ -181,7 +196,12 @@ async def test_answer_question_returns_retrieval_error_on_rag_retrieval_error() 
         resolver.return_value = [10, 11]
         mock_retrieve.side_effect = RAGRetrievalError("agent error")
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="q", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="q",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert response_type == ResponseType.RETRIEVAL_ERROR
@@ -201,11 +221,39 @@ async def test_answer_question_returns_fallback_when_chunks_empty() -> None:
         resolver.return_value = [10]
         mock_retrieve.return_value = []
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="q", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="q",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert response_type == ResponseType.FALLBACK
     assert answer == "Nothing found."
+
+
+@pytest.mark.asyncio
+async def test_answer_question_asks_the_search_agent_for_its_reply_the_way_the_provider_gives_it() -> None:
+    agent_llm = MagicMock()
+
+    with (
+        patch("sparkth.plugins.slack.rag._resolve_document_ids_for_sources", new_callable=AsyncMock) as resolver,
+        patch("sparkth.plugins.slack.rag.agentic_retrieve_context", new_callable=AsyncMock) as mock_retrieve,
+    ):
+        resolver.return_value = [10]
+        mock_retrieve.return_value = []
+        await answer_question(
+            session=AsyncMock(),
+            user_id=1,
+            question="q",
+            config=SlackConfig(),
+            agent_llm=agent_llm,
+            structured_reply_is_native=True,
+        )
+
+    assert mock_retrieve.await_args is not None
+    assert mock_retrieve.await_args.args == ("q", [10], agent_llm, True)
 
 
 @pytest.mark.asyncio
@@ -230,6 +278,7 @@ async def test_answer_question_synthesizes_when_llm_provider_set() -> None:
             question="what are loops?",
             config=config,
             agent_llm=agent_llm,
+            structured_reply_is_native=False,
             llm_provider=llm_provider,
         )
 
@@ -252,7 +301,12 @@ async def test_answer_question_returns_raw_chunks_when_no_synthesis_llm() -> Non
         resolver.return_value = [10]
         mock_retrieve.return_value = [_make_retrieved_chunk("Recursion calls itself.", "docs.pdf")]
         answer, response_type = await answer_question(
-            session=mock_session, user_id=1, question="recursion?", config=config, agent_llm=agent_llm
+            session=mock_session,
+            user_id=1,
+            question="recursion?",
+            config=config,
+            agent_llm=agent_llm,
+            structured_reply_is_native=False,
         )
 
     assert response_type == ResponseType.RAG_MATCH
@@ -282,6 +336,7 @@ async def test_answer_question_falls_back_to_raw_chunks_on_synthesis_error() -> 
             question="what are loops?",
             config=config,
             agent_llm=agent_llm,
+            structured_reply_is_native=False,
             llm_provider=llm_provider,
         )
 
