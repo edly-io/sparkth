@@ -71,6 +71,7 @@ nav:
               - Configuration: guides/configuration.md
               - Users:
                   - Managing users in Sparkth: guides/user-management.md
+                  - Performing actions in LMSes via Sparkth: guides/lms-user-mapping.md
               - Permissions: guides/permissions.md
               - Analytics events: guides/analytics-events.md
               - Audit events: guides/audit-events.md

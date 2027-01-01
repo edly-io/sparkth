@@ -230,7 +230,7 @@ The preferred language does not change two things:
 | Path                                            | What it holds                                                                                     |
 |-------------------------------------------------|---------------------------------------------------------------------------------------------------|
 | `sparkth/core/models/user.py`                   | The database model of a user.                                                                     |
-| `sparkth/core/users/`                           | The user lookups. Import them from `sparkth.lib.users`.                                           |
+| `sparkth/core/users/`                           | User lookups, LMS user mapping functions and identity kinds. Import from `sparkth.lib.users`.     |
 | `sparkth/lib/auth.py`                           | The public library for finding out who sent a request.                                            |
 | `sparkth/api/v1/auth.py`                        | The routes for sign-up, sign-in, email verification and password reset.                           |
 | `sparkth/api/v1/user/`                          | The routes a user calls on their own account.                                                     |
@@ -257,6 +257,8 @@ A new way to create a user must also give the user the default roles, with `assi
 
 ## Read next
 
+- [Performing actions in LMSes via Sparkth](lms-user-mapping.md): acting in an LMS as a Sparkth user, and the LMS user
+  mapping.
 - [Permissions](permissions.md): scopes, roles and groups, and how to assign them.
 - [Configuration](../reference/configuration.md#registration_enabled): the setting that switches password sign-up off.
 - [Audit events](audit-events.md): how to record an action in the audit log, and how to read an object's history.

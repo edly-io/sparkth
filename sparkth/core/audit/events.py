@@ -473,6 +473,30 @@ class GroupRoleRevokedAuditEvent(MutationAuditEvent):
 
 @AUDIT_EVENTS.register
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LmsUserMappingCreatedAuditEvent(MutationAuditEvent):
+    """A Sparkth user was mapped to an LMS user, or the create was refused.
+
+    ``target`` is the Sparkth user; ``change.new`` carries ``plugin_name``, ``identity_kind`` and
+    ``lms_user_mapping_id``. A refused create is recorded as ``denied``, without ``lms_user_mapping_id``.
+    """
+
+    event_type: ClassVar[str] = "lms_user_mapping.created"
+
+
+@AUDIT_EVENTS.register
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LmsUserMappingDeletedAuditEvent(MutationAuditEvent):
+    """A mapping between a Sparkth user and an LMS user was soft-deleted.
+
+    ``target`` is the Sparkth user; ``change.old`` carries ``plugin_name``, ``identity_kind`` and
+    ``lms_user_mapping_id``.
+    """
+
+    event_type: ClassVar[str] = "lms_user_mapping.deleted"
+
+
+@AUDIT_EVENTS.register
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ToolInvokedAuditEvent(AIActionAuditEvent):
     """An AI tool call accepted for execution.
 
