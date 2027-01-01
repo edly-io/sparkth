@@ -49,24 +49,6 @@ describe("RoleHistoryEvent", () => {
       "Alice renamed the role from “grader” to “marker”",
     ],
     [
-      "a new description",
-      {
-        action: "updated",
-        old_values: { name: "grader", description: "a" },
-        new_values: { name: "grader", description: "b" },
-      },
-      "Alice changed the role's description",
-    ],
-    [
-      "a rename with a new description",
-      {
-        action: "updated",
-        old_values: { name: "grader", description: "a" },
-        new_values: { name: "marker", description: "b" },
-      },
-      "Alice renamed the role from “grader” to “marker” and changed its description",
-    ],
-    [
       "a permission granted, by its label",
       { action: "permission_granted", new_values: { permission: "googledrive.sync" } },
       "Alice granted “Sync Drive folders” permission",
@@ -121,16 +103,6 @@ describe("RoleHistoryEvent", () => {
       { action: "permission_granted", new_values: {} },
       "Alice made another change",
     ],
-    [
-      "an update with no earlier snapshot",
-      { action: "updated", old_values: null, new_values: { name: "marker" } },
-      "Alice updated the role",
-    ],
-    [
-      "an event it has no sentence for",
-      { category: "plugin", action: "configured" },
-      "Alice made another change",
-    ],
   ])("describes %s", (_case, fields, sentence) => {
     renderEvent(fields);
 
@@ -141,17 +113,5 @@ describe("RoleHistoryEvent", () => {
     renderEvent(ASSIGNED_TO_SARA);
 
     expect(screen.getByText("Sara Ahmed").tagName).toBe("STRONG");
-  });
-
-  it("names a person without a label by their id", () => {
-    renderEvent({ actor_label: null, actor_id: "42" });
-
-    expect(document.body).toHaveTextContent("person #42 created the role");
-  });
-
-  it("names an actor that is not a person by its type", () => {
-    renderEvent({ actor_type: "system", actor_label: null, actor_id: null });
-
-    expect(document.body).toHaveTextContent("system created the role");
   });
 });

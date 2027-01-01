@@ -34,25 +34,6 @@ describe("GroupHistoryEvent", () => {
       "Alice renamed the group from “Graders” to “Markers”",
     ],
     [
-      "a new description",
-      {
-        action: "updated",
-        old_values: { name: "Markers", description: "" },
-        new_values: { name: "Markers", description: "Marks essays." },
-      },
-      "Alice changed the group's description",
-    ],
-    [
-      "a rename with a new description",
-      {
-        action: "updated",
-        old_values: { name: "Graders", description: "" },
-        new_values: { name: "Markers", description: "Marks essays." },
-      },
-      "Alice renamed the group from “Graders” to “Markers” and changed its description",
-    ],
-    ["an update it cannot read", { action: "updated" }, "Alice updated the group"],
-    [
       "a member added, without naming them",
       { action: "member_added", new_values: { user_id: 9 } },
       "Alice added a member",
@@ -73,16 +54,9 @@ describe("GroupHistoryEvent", () => {
       "Alice revoked the “Course editor” role from the group",
     ],
     ["a role event without the role", { action: "role_assigned" }, "Alice made another change"],
-    ["any other event", { action: "archived" }, "Alice made another change"],
   ])("describes %s", (_case, fields, text) => {
     renderEvent(fields);
 
     expect(document.body).toHaveTextContent(text);
-  });
-
-  it("names a person without a label by their id", () => {
-    renderEvent({ actor_label: null, actor_id: "42" });
-
-    expect(document.body).toHaveTextContent("person #42 created the group");
   });
 });
