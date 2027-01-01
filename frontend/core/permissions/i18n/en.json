@@ -184,8 +184,7 @@
           "morePeople": "Show more people",
           "columns": {
             "assignee": "Assignee",
-            "where": "Where it applies",
-            "actions": "Actions"
+            "where": "Where it applies"
           },
           "where": {
             "global": "Whole platform",
@@ -237,7 +236,8 @@
     "list": {
       "more": "Show more",
       "moreFailed": "Couldn't load more. Try again.",
-      "since": "Since"
+      "since": "Since",
+      "actions": "Actions"
     },
     "history": {
       "loading": "Loading the history…",
@@ -296,8 +296,7 @@
         "loadFailed": "Couldn't load the members. Try again later.",
         "showing": "Showing {shown, number} of {total, plural, one {# member} other {# members}}",
         "columns": {
-          "member": "Member",
-          "actions": "Actions"
+          "member": "Member"
         },
         "add": {
           "button": "Add members",
@@ -330,8 +329,7 @@
         "showing": "Showing {shown, number} of {total, plural, one {# role} other {# roles}}",
         "columns": {
           "role": "Role",
-          "where": "Where it applies",
-          "actions": "Actions"
+          "where": "Where it applies"
         },
         "revoke": {
           "button": "Revoke",

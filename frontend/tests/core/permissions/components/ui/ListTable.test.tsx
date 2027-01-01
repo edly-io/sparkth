@@ -42,7 +42,6 @@ function PeopleTable({ onRemove }: { onRemove?: (person: Person) => void }) {
         )}
         action={
           onRemove && {
-            header: "Actions",
             button: "Remove",
             getLabel: (person) => `Remove ${person.name}`,
             onClick: onRemove,

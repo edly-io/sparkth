@@ -184,8 +184,7 @@
           "morePeople": "Afficher plus de personnes",
           "columns": {
             "assignee": "Attribué à",
-            "where": "Où il s'applique",
-            "actions": "Actions"
+            "where": "Où il s'applique"
           },
           "where": {
             "global": "Toute la plateforme",
@@ -237,7 +236,8 @@
     "list": {
       "more": "Afficher plus",
       "moreFailed": "Impossible d'en charger plus. Réessayez.",
-      "since": "Depuis"
+      "since": "Depuis",
+      "actions": "Actions"
     },
     "history": {
       "loading": "Chargement de l'historique…",
@@ -296,8 +296,7 @@
         "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",
         "showing": "Affichage de {shown, number} sur {total, plural, one {# membre} other {# membres}}",
         "columns": {
-          "member": "Membre",
-          "actions": "Actions"
+          "member": "Membre"
         },
         "add": {
           "button": "Ajouter des membres",
@@ -330,8 +329,7 @@
         "showing": "Affichage de {shown, number} sur {total, plural, one {# rôle} other {# rôles}}",
         "columns": {
           "role": "Rôle",
-          "where": "Où il s'applique",
-          "actions": "Actions"
+          "where": "Où il s'applique"
         },
         "revoke": {
           "button": "Révoquer",

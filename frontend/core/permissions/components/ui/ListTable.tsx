@@ -15,8 +15,6 @@ export interface ListColumn {
 
 /** A button at the end of each row of a list table, such as Remove or Revoke. */
 export interface ListRowAction<T> {
-  /** The header of its column, read only by screen readers. */
-  header: string;
   button: string;
   /** The button's name for screen readers, naming the row's entry. */
   getLabel: (entry: T) => string;
@@ -74,6 +72,7 @@ export function ListTable<T>({
   renderCells: (entry: T) => ReactNode;
   action?: ListRowAction<T>;
 }) {
+  const t = useTranslations("permissions.list");
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-card">
       <table aria-label={label} className="w-full text-left text-sm">
@@ -91,7 +90,7 @@ export function ListTable<T>({
             ))}
             {action && (
               <th scope="col" className="px-4 py-3">
-                <span className="sr-only">{action.header}</span>
+                <span className="sr-only">{t("actions")}</span>
               </th>
             )}
           </tr>
