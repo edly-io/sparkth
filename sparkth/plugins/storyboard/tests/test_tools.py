@@ -490,6 +490,25 @@ async def test_confirm_with_a_changed_revision_is_refused_and_writes_nothing(
     assert (await session.exec(select(StoryboardCourse))).all() == []
 
 
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_confirm_counts_the_flags_to_review_later_instead_of_carrying_them(
+    session: AsyncSession, source: StubSource
+) -> None:
+    """The result says how many review-later flags the change set holds, and the check's own flags count."""
+    document_id = await attach_storyboard(session)
+    assert (await storyboard_create_course(await create_checked_change_set(document_id))).review_later_count == 0
+    source.suggestions = 2
+    flagged = create_checked_outline(
+        document_id,
+        identity={**IDENTITY, "run": "2027"},
+        flags=[{"kind": "missing", "message": "No end date.", "severity": "review_later"}],
+    )
+
+    result = await storyboard_create_course(await create_checked_change_set(document_id, flagged))
+
+    assert result.review_later_count == 2  # the agent's flag and the check's flag for the suggestions
+
+
 @pytest.mark.usefixtures("stub_reader")
 async def test_confirm_creates_the_course_and_saves_the_storyboard_course(
     session: AsyncSession, course_writer: StubCourseWriter

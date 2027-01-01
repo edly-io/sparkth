@@ -102,8 +102,8 @@ def _get_course_text(result: StoryboardResult) -> str:
         f"Studio: {result.studio_url}."
     )
     flags = ""
-    if result.open_flags:
-        flags = f" {len(result.open_flags)} flagged items were left out for the author to resolve."
+    if result.review_later_count:
+        flags = f" {result.review_later_count} items to review later are listed in the course card."
     tail = " The author publishes it in Studio."
     keys = [
         (" Not created: ", [node.key for node in result.not_created]),
@@ -117,6 +117,23 @@ def _get_course_text(result: StoryboardResult) -> str:
         texts[0] = _join_with_reasons(result.not_created, budget - sum(len(text) for text in texts))
     lists = "".join(f"{label}{text}." for (label, _), text in zip(keys, texts, strict=True))
     return f"{head}{lists}{flags}{tail}"
+
+
+def _get_questions_text(questions: Sequence[str]) -> str:
+    """Get the text that asks the planner to put the questions of the critical flags to the author.
+
+    Args:
+        questions: The question of each critical flag.
+
+    Returns:
+        The text, with as many numbered questions as fit within the limit for a result and how many more there are.
+    """
+    head = (
+        "The course waits for the author's answers. Ask the author these questions in one message, then hand the "
+        "reply back to this agent. The course card lists them too: "
+    )
+    numbered = [f"{number}. {question}" for number, question in enumerate(questions, start=1)]
+    return head + _join_within(numbered, RESULT_TEXT_LIMIT - len(head))
 
 
 def get_storyboard_result_text(result: StoryboardResult) -> str:
@@ -153,6 +170,8 @@ def get_storyboard_result_text(result: StoryboardResult) -> str:
         names = {"org": "organisation", "number": "course number", "run": "run"}
         missing = ", ".join(names[part] for part in result.missing_course_identity)
         return f"No course yet: ask the author for the course's {missing}, then hand the request back to this agent."
+    if result.critical_questions:
+        return _get_questions_text(result.critical_questions)
     if result.problem and result.course_key:
         url = f" Studio: {result.studio_url}." if result.studio_url else ""
         return f"{result.course_key} exists in Studio but was not built: {result.problem[:PROBLEM_TEXT_LIMIT]}{url}"

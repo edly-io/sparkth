@@ -1533,7 +1533,8 @@ class StoryboardResult(BaseModel):
         not_created: The nodes whose change failed, each with its reason when the writer gave one.
         differs: The node keys created, but whose draft was changed in the authoring app.
         not_verified: The node keys written, but whose block could not be read back to be checked.
-        open_flags: The flags still open.
+        review_later_count: How many review-later flags the course card lists.
+        critical_questions: The question of each critical flag, for the author to answer before the course goes on.
         missing_course_identity: The identity parts the author has not given.
         requested_lms: The LMS the author named, when no usable course writer builds in it.
         supported_lms: The LMSs storyboards can be built in for this author, when the agent must choose one.
@@ -1551,7 +1552,8 @@ class StoryboardResult(BaseModel):
     not_created: list[FailedNode] = []
     differs: list[str] = []
     not_verified: list[str] = []
-    open_flags: list[StoryboardFlag] = []
+    review_later_count: int = 0
+    critical_questions: list[str] = []
     missing_course_identity: list[Literal["org", "number", "run"]] = []
     requested_lms: str | None = None
     supported_lms: list[str] = []

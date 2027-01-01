@@ -529,6 +529,18 @@ def _get_keys_with_status(applied: Sequence[AppliedChange], status: AppliedChang
     return [change.node_key for change in applied if change.status == status]
 
 
+def _get_review_later_count(flags: Sequence[StoryboardFlag]) -> int:
+    """Get how many flags the author reviews after the course is built.
+
+    Args:
+        flags: The flags of a change set.
+
+    Returns:
+        The number of review-later flags.
+    """
+    return sum(1 for flag in flags if flag.severity == FlagSeverity.REVIEW_LATER)
+
+
 def _create_result(
     created: CreatedCourse,
     changes: Sequence[CourseChange],
@@ -558,7 +570,7 @@ def _create_result(
         not_created=_get_not_created(applied),
         differs=_get_keys_with_status(applied, AppliedChangeStatus.DIFFERS),
         not_verified=_get_keys_with_status(applied, AppliedChangeStatus.NOT_VERIFIED),
-        open_flags=list(flags),
+        review_later_count=_get_review_later_count(flags),
     )
 
 

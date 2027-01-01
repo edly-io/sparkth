@@ -1,3 +1,4 @@
+import re
 from typing import cast
 
 import pytest
@@ -78,14 +79,14 @@ def test_what_was_not_created_changed_or_unverified_is_named() -> None:
             not_created=[FailedNode(key="problem-3", reason="The problem problem-3 was not built: no answer.")],
             differs=["unit-2"],
             not_verified=["problem-1", "problem-2"],
-            open_flags=[{"kind": "missing", "message": "No end date."}],
+            review_later_count=1,
         )
     )
 
     assert " Not created: problem-3: The problem problem-3 was not built: no answer." in text
     assert " Changed by Studio: unit-2." in text
     assert " Not verified: problem-1, problem-2." in text
-    assert " 1 flagged items were left out for the author to resolve." in text
+    assert " 1 items to review later are listed in the course card." in text
 
 
 def test_the_description_of_a_result_fits_the_planners_tail() -> None:
@@ -147,6 +148,36 @@ def test_a_missing_course_identity_asks_the_planner_to_ask_the_author() -> None:
 
     assert "ask the author for the course's organisation, run" in text
     assert "hand the request back to this agent" in text
+
+
+def test_critical_questions_ask_the_planner_to_ask_the_author_and_name_the_card() -> None:
+    text = get_storyboard_result_text(
+        StoryboardResult(critical_questions=["Which grading policy applies?", "Is week 3 optional?"])
+    )
+
+    assert text == (
+        "The course waits for the author's answers. Ask the author these questions in one message, then hand the "
+        "reply back to this agent. The course card lists them too: 1. Which grading policy applies?, "
+        "2. Is week 3 optional?"
+    )
+
+
+def test_questions_that_do_not_fit_say_how_many_more_are_in_the_card() -> None:
+    questions = [f"Which of the {number} options is right, and why does the course wait?" for number in range(40)]
+
+    text = get_storyboard_result_text(StoryboardResult(critical_questions=questions))
+
+    assert len(text) <= RESULT_TEXT_LIMIT
+    assert "The course card lists them too: 1. Which of the 0 options is right" in text
+    assert re.search(r" and \d+ more$", text)
+    assert "40. " not in text
+
+
+def test_a_built_course_points_to_the_card_for_the_items_to_review() -> None:
+    text = get_storyboard_result_text(create_created_result(review_later_count=3))
+
+    assert " 3 items to review later are listed in the course card. The author publishes it in Studio." in text
+    assert "review later" not in get_storyboard_result_text(create_created_result())  # positive control
 
 
 def test_an_lms_without_a_writer_is_refused_naming_the_supported_lms() -> None:
