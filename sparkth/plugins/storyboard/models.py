@@ -74,6 +74,7 @@ class StoryboardCourse(TimestampedModel, table=True):
         user_id: The author the course belongs to.
         publishing_plugin: The name of the plugin that publishes the course, such as `openedx`.
         course_key: The course's key in the LMS.
+        url: The address of the course outline in the LMS's authoring app, or None when it was not kept.
         document_ids: The ids of the storyboard documents the course was built from, in outline order.
         applied_outline: The outline of the parts that were created, as JSON.
         revisions: The storyboard revisions the course was built from, as JSON.
@@ -87,6 +88,7 @@ class StoryboardCourse(TimestampedModel, table=True):
     user_id: int = Field(foreign_key="user.id", index=True)
     publishing_plugin: str = Field(max_length=100)
     course_key: str = Field(max_length=255)
+    url: str | None = Field(default=None, max_length=2048)
     document_ids: list[int] = Field(sa_column=_create_json_column())
     applied_outline: dict[str, Any] = Field(sa_column=_create_json_column())
     revisions: list[dict[str, Any]] = Field(sa_column=_create_json_column())
@@ -107,6 +109,8 @@ class StoryboardChangeSet(TimestampedModel, table=True):
         flags: What needs the author's attention, as JSON.
         element_texts: The text of each storyboard element the outline cites, by element id.
         revisions: The storyboard revisions the proposal was made from, as JSON.
+        chunks: The chunks the course is written in, with where each stands, as JSON.
+        shared_parts: The ids of the storyboard elements that belong to no chunk and that every chunk may cite.
         storyboard_course_id: The course built from this change set, or None before it is applied.
     """
 
@@ -125,4 +129,6 @@ class StoryboardChangeSet(TimestampedModel, table=True):
     flags: list[dict[str, Any]] = Field(sa_column=_create_json_column())
     element_texts: dict[str, str] = Field(sa_column=_create_json_column())
     revisions: list[dict[str, Any]] = Field(sa_column=_create_json_column())
+    chunks: list[dict[str, Any]] = Field(default_factory=list, sa_column=_create_json_column())
+    shared_parts: list[str] = Field(default_factory=list, sa_column=_create_json_column())
     storyboard_course_id: int | None = Field(default=None, foreign_key="storyboard_courses.id")

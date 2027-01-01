@@ -119,13 +119,32 @@ class ChangeSetKind(StrEnum):
 
 
 class ChangeSetStatus(StrEnum):
-    """Where a set of changes stands between its proposal and its application."""
+    """Where a set of changes stands between its proposal and its application.
+
+    A building change set has its course run, and its chunks are being written.
+    """
 
     PROPOSED = "proposed"
+    BUILDING = "building"
     APPLIED = "applied"
     PARTLY_APPLIED = "partly_applied"
     STALE = "stale"
     CANCELLED = "cancelled"
+
+
+class ChunkKind(StrEnum):
+    """What a chunk of a course holds."""
+
+    COURSE_SETTINGS = "course_settings"
+    MODULE = "module"
+
+
+class ChunkStatus(StrEnum):
+    """Where a chunk stands while the course is written."""
+
+    PENDING = "pending"
+    WRITING = "writing"
+    WRITTEN = "written"
 
 
 class ChangeDecision(StrEnum):

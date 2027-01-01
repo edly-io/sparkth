@@ -2581,9 +2581,11 @@ export interface components {
         /**
          * ChangeSetStatus
          * @description Where a set of changes stands between its proposal and its application.
+         *
+         *     A building change set has its course run, and its chunks are being written.
          * @enum {string}
          */
-        ChangeSetStatus: "proposed" | "applied" | "partly_applied" | "stale" | "cancelled";
+        ChangeSetStatus: "proposed" | "building" | "applied" | "partly_applied" | "stale" | "cancelled";
         /**
          * ChartKind
          * @description How an Explore result is drawn.

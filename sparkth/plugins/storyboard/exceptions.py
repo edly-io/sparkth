@@ -27,6 +27,20 @@ class ChangeSetNotApplicable(Exception):
         super().__init__(f"Change set {change_set_id} cannot be applied")
 
 
+class ChunkNotWritable(Exception):
+    """Raised when a chunk cannot move to the state asked for, because of the state it is in.
+
+    Attributes:
+        change_set_id: The id of the change set.
+        index: The position of the chunk in the change set.
+    """
+
+    def __init__(self, change_set_id: int, index: int) -> None:
+        self.change_set_id = change_set_id
+        self.index = index
+        super().__init__(f"Chunk {index} of change set {change_set_id} cannot be written")
+
+
 class StoryboardNotAttached(Exception):
     """Raised when a document is not a storyboard the author has attached to the chat.
 

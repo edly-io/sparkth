@@ -1,4 +1,4 @@
-"""Request and response models of the storyboard plugin's routes."""
+"""Pydantic models of the storyboard plugin's routes and tools."""
 
 from typing import Annotated
 
@@ -10,8 +10,10 @@ from sparkth.plugins.storyboard.enums import (
     ChangeDecision,
     ChangeSetKind,
     ChangeSetStatus,
+    ChunkKind,
+    ChunkStatus,
 )
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, FailedNode, StoryboardFlag
 
 
 class AttachStoryboardsRequest(BaseModel):
@@ -96,3 +98,23 @@ class ChangeSetPreview(BaseModel):
     destination_lms: str
     course_key: str | None
     block_statuses: dict[str, AppliedChangeStatus]
+
+
+class CourseChunk(BaseModel):
+    """The course settings, or one module, that is planned and written at once.
+
+    Attributes:
+        kind: Whether the chunk holds the course settings or a module.
+        first_element_id: The top-level storyboard element the chunk starts at, or None for the course settings.
+        status: Where the chunk stands while the course is written.
+        flags_end: The number of flags the change set held once the chunk was written, or None before.
+        failed_nodes: The changes of the chunk that failed, with the writer's reasons.
+        critical_flags: The critical flags the chunk waits on.
+    """
+
+    kind: ChunkKind
+    first_element_id: str | None
+    status: ChunkStatus = ChunkStatus.PENDING
+    flags_end: int | None = None
+    failed_nodes: list[FailedNode] = []
+    critical_flags: list[StoryboardFlag] = []
