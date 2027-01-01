@@ -1,10 +1,10 @@
-"""Group CRUD, membership, and group-role-grant management (issue #519).
+"""Group CRUD, membership, and group role assignment management (issue #519).
 
 Module-level async functions mirroring the role engine. The CRUD functions commit
 (like ``roles.py``); the membership and assignment functions only flush (like
 ``assign_role_to_user`` / ``revoke_role``), so their callers own the transaction boundary.
 Every change is recorded as a ``group.*`` audit event in that same transaction
-(``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group).
+(``delete_group`` also records ``role.unassigned`` for the user assignments scoped to the group).
 A call that changes nothing records nothing. Giving a group a role it already holds is refused.
 Authored with LLM (Claude) assistance.
 """
@@ -197,9 +197,9 @@ async def delete_group(group_id: int, session: AsyncSession) -> None:
     """Delete a group together with everything that references it, recording ``group.deleted``.
 
     Raises GroupNotFound if the group is missing. In one transaction it removes the group's memberships
-    and role assignments (active and revoked) and every grant scoped to the group (``group:<id>``).
+    and role assignments (active and revoked) and every role assignment scoped to the group (``group:<id>``).
     Before ``group.deleted``, each active removed row records its event: ``group.member_removed`` for a
-    membership, ``group.role_revoked`` for a group assignment, ``role.unassigned`` for a user grant.
+    membership, ``group.role_revoked`` for a group assignment, ``role.unassigned`` for a user assignment.
     The group row is locked for the delete so concurrent changes to it wait for it.
     """
     group = await get_group(group_id, session, for_update=True)

@@ -374,7 +374,7 @@ class RoleUpdatedAuditEvent(MutationAuditEvent):
 @AUDIT_EVENTS.register
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RoleDeletedAuditEvent(MutationAuditEvent):
-    """A role was deleted along with its grants; ``change.old`` carries its name and description."""
+    """A role was deleted with its permissions and assignments; ``change.old`` carries its name and description."""
 
     event_type: ClassVar[str] = "role.deleted"
 
