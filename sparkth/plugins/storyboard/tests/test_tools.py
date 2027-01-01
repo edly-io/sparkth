@@ -1,5 +1,3 @@
-import gc
-from collections.abc import Iterator
 from typing import Any, cast
 
 import pytest
@@ -8,10 +6,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.plugin import UserPluginPreference
 from sparkth.lib.auth import bind_current_user_id, current_user_id
-from sparkth.lib.frontend.hooks import DISPLAY_INFO, DisplayInfo
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.permissions import PLUGIN_USE
-from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.lib.testing import create_plugin, grant_global_permission, make_user, restrict_plugin_use
 from sparkth.lib.time_zone import bind_user_time_zone
@@ -22,7 +18,6 @@ from sparkth.plugins.storyboard.enums import (
     ChangeSetStatus,
     ElementKind,
     FlagKind,
-    ProblemKind,
 )
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable
 from sparkth.plugins.storyboard.lib.exceptions import (
@@ -31,28 +26,32 @@ from sparkth.plugins.storyboard.lib.exceptions import (
     StoryboardNotReadable,
     StoryboardSourceNotConnected,
 )
-from sparkth.plugins.storyboard.lib.hooks import CourseWriter, StoryboardReader, register_course_writer
 from sparkth.plugins.storyboard.lib.schemas import (
-    AppliedChange,
     CourseChange,
-    CourseIdentity,
     CourseOutline,
     FailedNode,
     StoryboardFlag,
 )
-from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
+from sparkth.plugins.storyboard.lib.types import TextRun
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.tests.helpers import (
+    EMPTY_READER_NAME,
+    IDENTITY,
+    TOOLS_READER_LABEL,
+    TOOLS_READER_NAME,
+    TOOLS_WRITER_LABEL,
+    TOOLS_WRITER_NAME,
+    StubCourseWriter,
+    StubSource,
+    attach_storyboard,
     create_attached_document,
     create_cell,
     create_element,
     create_outline,
     create_outline_data,
-    create_storyboard,
     create_stub_reader,
     get_first_component,
     get_first_unit,
-    get_stub_ungradable_reason_or_none,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
@@ -64,153 +63,6 @@ from sparkth.plugins.storyboard.tools import (
 )
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
-
-TOOLS_READER_NAME = "stub-tools-docs"
-TOOLS_READER_PLUGIN_NAME = "stub-tools-reader-owner"
-TOOLS_READER_LABEL = "Stub Tools Docs"
-EMPTY_READER_NAME = "stub-tools-empty"
-TOOLS_WRITER_NAME = "stub-tools-writer"
-TOOLS_WRITER_LABEL = "Stub Tools LMS"
-IDENTITY = {"org": "Edly", "number": "P101", "run": "2026"}
-
-
-class StubSource:
-    """The storyboard the stub reader returns, and the errors it raises.
-
-    Attributes:
-        revision: The revision every read returns.
-        error: An exception every read raises, or None.
-        extra_elements: Elements that follow the plants storyboard's own.
-        suggestions: The unaccepted suggestions every read reports.
-        start_sentence: The text of the sentence that dates the first section, or None to keep the storyboard's own.
-        fetched: The element id of each file fetched.
-        file_error: An exception every file fetch raises, or None.
-    """
-
-    def __init__(self) -> None:
-        self.fetched: list[str] = []
-        self.file_error: Exception | None = None
-        self.revision = "rev-1"
-        self.error: Exception | None = None
-        self.extra_elements: tuple[StoryboardElement, ...] = ()
-        self.suggestions = 0
-        self.start_sentence: str | None = None
-
-    async def get_storyboard(self, external_id: str, document_id: int) -> Storyboard:
-        """Get the plants storyboard at the current revision, or raise the set error."""
-        if self.error is not None:
-            raise self.error
-        storyboard = create_storyboard(
-            *self.extra_elements, document_id=document_id, unaccepted_suggestions=self.suggestions
-        )
-        elements = tuple(
-            create_element(e.id, self.start_sentence)
-            if self.start_sentence is not None and e.id == f"{document_id}.6"
-            else e
-            for e in storyboard.elements
-        )
-        return Storyboard(document_id, storyboard.title, self.revision, elements, storyboard.unaccepted_suggestions)
-
-    async def get_course_file(self, element: StoryboardElement) -> CourseFile:
-        """Get a small image file of the element, or raise the set error."""
-        self.fetched.append(element.id)
-        if self.file_error is not None:
-            raise self.file_error
-        return CourseFile(element.id, "leaf.png", "image/png", b"png")
-
-
-class StubCourseWriter:
-    """Records what the stub course writer is given.
-
-    Attributes:
-        created: The identity and title of each course it was asked to create.
-        applied: The course key, changes and files of each application.
-        hidden: Whether the courses it creates are hidden from learners.
-        refusal: The refusal every course creation raises, or None.
-        outcomes: The status and message to report for a node key, instead of applied.
-    """
-
-    def __init__(self) -> None:
-        self.created: list[tuple[CourseIdentity, str]] = []
-        self.applied: list[tuple[str, list[CourseChange], list[CourseFile]]] = []
-        self.hidden = True
-        self.refusal: CourseNotCreated | None = None
-        self.outcomes: dict[str, tuple[AppliedChangeStatus, str]] = {}
-
-    async def create_course(self, identity: CourseIdentity, title: str) -> CreatedCourse:
-        """Create a course whose key is made of the identity, or raise the set refusal."""
-        if self.refusal is not None:
-            raise self.refusal
-        self.created.append((identity, title))
-        key = f"course-v1:{identity.org}+{identity.number}+{identity.run}"
-        return CreatedCourse(key, f"https://studio.example/{key}", self.hidden)
-
-    async def apply_changes(
-        self, course_key: str, changes: list[CourseChange], files: list[CourseFile]
-    ) -> list[AppliedChange]:
-        """Report every change as applied, but those with a set outcome."""
-        self.applied.append((course_key, changes, files))
-        reports: list[AppliedChange] = []
-        for change in changes:
-            status, message = self.outcomes.get(change.node_key, (AppliedChangeStatus.APPLIED, ""))
-            locator = None if status == AppliedChangeStatus.FAILED else f"block-{change.node_key}"
-            reports.append(
-                AppliedChange(node_key=change.node_key, status=status, locator=locator, message=message or None)
-            )
-        return reports
-
-
-@pytest.fixture
-def source() -> StubSource:
-    """Create the source the stub reader reads."""
-    return StubSource()
-
-
-@pytest.fixture
-def stub_reader(source: StubSource) -> Iterator[StoryboardReader]:
-    """Register the stub reader for the test, and let its plugin go afterwards."""
-    with register_stub_reader(
-        TOOLS_READER_PLUGIN_NAME,
-        create_stub_reader(
-            TOOLS_READER_NAME,
-            TOOLS_READER_LABEL,
-            get_storyboard=source.get_storyboard,
-            get_course_file=source.get_course_file,
-        ),
-    ) as reader:
-        yield reader
-
-
-@pytest.fixture
-def course_writer() -> Iterator[StubCourseWriter]:
-    """Register a course writer that records its calls, with the display name of its LMS."""
-    recorder = StubCourseWriter()
-    plugin = SparkthPlugin(TOOLS_WRITER_NAME)
-    DISPLAY_INFO.add_item(plugin, DisplayInfo(TOOLS_WRITER_LABEL, "An LMS for the tools tests"))
-    kinds = frozenset({ProblemKind.SINGLE_SELECT})
-    writer = CourseWriter(
-        TOOLS_WRITER_NAME, kinds, get_stub_ungradable_reason_or_none, recorder.create_course, recorder.apply_changes
-    )
-    register_course_writer(plugin, writer)
-    yield recorder
-    del plugin
-    gc.collect()
-
-
-async def attach_storyboard(session: AsyncSession, username: str = "author") -> int:
-    """Create a user who has a storyboard attached, and act as them.
-
-    Args:
-        session: The database session.
-        username: The user's name.
-
-    Returns:
-        The attached document's id, which the plants storyboard's element ids start with.
-    """
-    user_id = cast(int, (await make_user(session, username)).id)
-    document_id = await create_attached_document(session, user_id, "doc-a", TOOLS_READER_NAME)
-    bind_current_user_id(user_id)
-    return document_id
 
 
 def create_checked_outline(document_id: int, start: str | None = None, **changes: Any) -> CourseOutline:
