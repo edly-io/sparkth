@@ -106,6 +106,7 @@
       "run": "Run {run}",
       "modules": "{count, plural, one {# module} other {# modules}}",
       "progress": "{written} of {count} modules written",
+      "studioLink": "Open in Studio",
       "questionsTitle": "Sparkth needs your answers to go on",
       "reviewTitle": "To review later",
       "courseGroup": "Course settings and front matter",

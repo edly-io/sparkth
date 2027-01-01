@@ -122,7 +122,9 @@ class ChangeSetPreview(BaseModel):
         element_texts: The text of each storyboard element the outline cites, by element id.
         decisions: The author's decision for each change, by node key.
         destination_lms: The name of the LMS the course is built in, translated.
-        course_key: The key of the storyboard course in the LMS once applied, or None.
+        course_key: The key of the storyboard course in the LMS once its run exists, or None.
+        studio_url: The address of the course outline in the LMS's authoring app, or None when the course run does not
+            exist or the address was not kept.
         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
         course_title: The course's title, or None when it cannot be read.
         course_run: The course run the author named, or None when no run is given.
@@ -142,6 +144,7 @@ class ChangeSetPreview(BaseModel):
     decisions: dict[str, ChangeDecision]
     destination_lms: str
     course_key: str | None
+    studio_url: str | None
     block_statuses: dict[str, AppliedChangeStatus]
     course_title: str | None
     course_run: str | None

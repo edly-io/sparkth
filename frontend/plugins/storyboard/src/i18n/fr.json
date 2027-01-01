@@ -106,6 +106,7 @@
       "run": "Session {run}",
       "modules": "{count, plural, one {# module} other {# modules}}",
       "progress": "{written} modules sur {count} rédigés",
+      "studioLink": "Ouvrir dans Studio",
       "questionsTitle": "Sparkth a besoin de vos réponses pour continuer",
       "reviewTitle": "À vérifier plus tard",
       "courseGroup": "Paramètres du cours et pages d'introduction",

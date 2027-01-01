@@ -30,6 +30,7 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     status: "proposed",
     destination_lms: "Open edX",
     course_key: null,
+    studio_url: null,
     decisions: {},
     block_statuses: {},
     course_title: null,

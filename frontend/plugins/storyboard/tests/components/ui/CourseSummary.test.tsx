@@ -32,6 +32,7 @@ function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     status: "proposed",
     destination_lms: "Open edX",
     course_key: null,
+    studio_url: null,
     decisions: {},
     block_statuses: {},
     course_title: "Intro to Chess",
@@ -138,6 +139,43 @@ describe("CourseSummary", () => {
 
     expect(await screen.findByText("1 module")).toBeInTheDocument();
     expect(screen.queryByText(/^Run /)).toBeNull();
+  });
+
+  it("links to the course in Studio in a new tab when the course has an address", async () => {
+    reply(
+      createSummary({
+        status: "building",
+        course_key: "course-v1:Edly+CH101+2027_T1",
+        studio_url: "https://studio.example.com/course/course-v1:Edly+CH101+2027_T1",
+      }),
+    );
+    renderSummary("Confirm");
+
+    const link = await screen.findByRole("link", { name: "Open in Studio" });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://studio.example.com/course/course-v1:Edly+CH101+2027_T1",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("keeps the Studio link when the build went stale", async () => {
+    reply(createSummary({ status: "stale", studio_url: "https://studio.example.com/course/c1" }));
+    renderSummary("Confirm");
+
+    expect(await screen.findByRole("link", { name: "Open in Studio" })).toHaveAttribute(
+      "href",
+      "https://studio.example.com/course/c1",
+    );
+  });
+
+  it("shows no Studio link while the course has no address", async () => {
+    reply(createSummary());
+    renderSummary();
+
+    await screen.findByText("3 modules");
+    expect(screen.queryByRole("link", { name: "Open in Studio" })).toBeNull();
   });
 
   it("shows no progress before the course is built", async () => {

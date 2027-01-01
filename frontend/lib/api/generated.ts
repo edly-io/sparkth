@@ -2548,7 +2548,9 @@ export interface components {
          *         element_texts: The text of each storyboard element the outline cites, by element id.
          *         decisions: The author's decision for each change, by node key.
          *         destination_lms: The name of the LMS the course is built in, translated.
-         *         course_key: The key of the storyboard course in the LMS once applied, or None.
+         *         course_key: The key of the storyboard course in the LMS once its run exists, or None.
+         *         studio_url: The address of the course outline in the LMS's authoring app, or None when the course run does not
+         *             exist or the address was not kept.
          *         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
          *         course_title: The course's title, or None when it cannot be read.
          *         course_run: The course run the author named, or None when no run is given.
@@ -2595,6 +2597,8 @@ export interface components {
             /** Review Groups */
             review_groups: components["schemas"]["ReviewGroup"][];
             status: components["schemas"]["ChangeSetStatus"];
+            /** Studio Url */
+            studio_url: string | null;
         };
         /**
          * ChangeSetStatus

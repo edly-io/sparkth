@@ -6,7 +6,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user, restrict_plugin_use
-from sparkth.plugins.storyboard.change_sets import set_chunk_waiting
+from sparkth.plugins.storyboard.change_sets import (
+    get_storyboard_course_or_none,
+    set_change_set_status,
+    set_chunk_waiting,
+)
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -35,6 +39,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 URL = "/api/v1/storyboard/change-sets"
+STUDIO_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
 ELEMENT_TEXTS = {"12.3": "Plants make glucose."}
 
 
@@ -93,6 +98,7 @@ async def test_the_owner_reads_a_change_sets_preview(
     assert body["decisions"] == {}
     assert body["destination_lms"] == "Open edX"
     assert body["course_key"] is None
+    assert body["studio_url"] is None
     assert body["block_statuses"] == {}
 
 
@@ -196,6 +202,24 @@ async def test_the_change_set_route_returns_the_course_card_fields(
         {"module": None, "title": None, "items": [{"unit": None, "message": "No end date."}]},
         {"module": 1, "title": "Week 1", "items": [{"unit": "Light", "message": "No answer."}]},
     ]
+
+
+@pytest.mark.usefixtures("author")
+@pytest.mark.parametrize("status", [ChangeSetStatus.BUILDING, ChangeSetStatus.APPLIED])
+async def test_a_change_set_with_a_course_carries_the_studio_url(
+    status: ChangeSetStatus, client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_built_change_set(session, cast(int, current_user.id), [[]])
+    course = await get_storyboard_course_or_none(cast(int, change_set.storyboard_course_id), session)
+    assert course is not None
+    course.url = STUDIO_URL
+    session.add(course)
+    await set_change_set_status(change_set, status, session)
+
+    body = (await client.get(f"{URL}/{change_set.id}")).json()
+
+    assert body["status"] == status
+    assert body["studio_url"] == STUDIO_URL
 
 
 @pytest.mark.usefixtures("author")

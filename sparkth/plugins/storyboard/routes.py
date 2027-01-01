@@ -73,8 +73,9 @@ def _create_change_set_preview(change_set: StoryboardChangeSet, course: Storyboa
         course: The storyboard course built from it, or None before it is applied.
 
     Returns:
-        The preview, with the course key and each block's status once the course exists, and what the course card
-        shows: the course, how many modules are written, the questions and the review-later flags.
+        The preview, with the course key, its Studio address and each block's status once the course exists, and
+        what the course card shows: the course, how many modules are written, the questions and the review-later
+        flags.
     """
     return ChangeSetPreview.model_validate(
         {
@@ -88,6 +89,7 @@ def _create_change_set_preview(change_set: StoryboardChangeSet, course: Storyboa
             "decisions": change_set.decisions,
             "destination_lms": _(get_lms_name(change_set.outline["writer"])),
             "course_key": None if course is None else course.course_key,
+            "studio_url": None if course is None else course.url,
             "block_statuses": {} if course is None else _get_block_statuses(change_set, course),
             "course_title": get_course_title_or_none(change_set),
             "course_run": get_course_run_or_none(change_set),

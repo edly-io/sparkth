@@ -135,7 +135,7 @@ function ReviewView({ groups }: { groups: ReviewGroup[] }) {
   );
 }
 
-/** The loaded course: its title, destination, run and modules, then the questions and the review-later flags. */
+/** The loaded course: its title, destination, run, modules and Studio link, then its questions and review flags. */
 function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
   const t = useTranslations("storyboard.summary");
   const written = WRITTEN_STATUSES.includes(summary.status);
@@ -147,6 +147,16 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
         <p className="text-sm">{t("destination", { lms: summary.destination_lms })}</p>
         {summary.course_run && <p className="text-sm">{t("run", { run: summary.course_run })}</p>}
         <p className="text-sm">{t("modules", { count: summary.module_count })}</p>
+        {summary.studio_url && (
+          <a
+            href={summary.studio_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm underline"
+          >
+            {t("studioLink")}
+          </a>
+        )}
         {written && (
           <p className="text-sm">
             {t("progress", { written: summary.modules_written, count: summary.module_count })}
@@ -168,10 +178,10 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
  * A card that summarises the course a proposed change set builds: what the author approves, how far the
  * build has got, what the author must answer and what to review once the course is built.
  *
- * Shows the course title, the LMS, the run, the number of modules and, once the course is being written,
- * how many modules are written. Shows the critical questions whenever there are any, and the review-later
- * flags grouped by module once the course is applied, partly applied or stale. Never shows the outline or the
- * instructions.
+ * Shows the course title, the LMS, the run, the number of modules, a link to the course in Studio once the
+ * course exists and, once the course is being written, how many modules are written. Shows the critical
+ * questions whenever there are any, and the review-later flags grouped by module once the course is applied,
+ * partly applied or stale. Never shows the outline or the instructions.
  * - While the author's approval is answered and the course is being built, it loads the course again every
  *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.
  * - While the change set loads it says so; when it cannot be loaded, or the call names no change set, it says
