@@ -17,6 +17,11 @@ from sparkth.plugins.storyboard.change_sets import (
     set_chunk_writing_or_raise,
     set_chunk_written,
 )
+from sparkth.plugins.storyboard.chunks import (
+    create_outline_with_module,
+    create_outline_with_settings,
+    create_plan_outline,
+)
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -41,7 +46,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
 )
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse, StoryboardDocument
-from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline
+from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tools import (
     storyboard_create_course,
     storyboard_plan_course,
@@ -898,6 +903,68 @@ async def set_written_chunk(
     """Move a chunk to writing, then write it."""
     await set_chunk_writing_or_raise(change_set, written.index, session)
     await set_chunk_written(change_set, course, written, session)
+
+
+async def create_built_change_set(
+    session: AsyncSession,
+    user_id: int,
+    flags_by_chunk: Sequence[Sequence[StoryboardFlag]],
+    plan_flags: Sequence[StoryboardFlag] = (),
+    course_key: str = COURSE_KEY,
+) -> StoryboardChangeSet:
+    """Create a building change set of the chunked plants course, with its first chunks written.
+
+    The chunks are the course settings and the modules `Week 1` and `Week 2`. Each written chunk adds the flags of its
+    entry, and a module adds its section change; the chunks after the last entry stay pending.
+
+    Args:
+        session: The database session; it is committed.
+        user_id: The author.
+        flags_by_chunk: The flags each written chunk raised, the course settings chunk first.
+        plan_flags: The flags of the plan, which the change set holds before any chunk is written.
+        course_key: The key of the course run that is created.
+
+    Returns:
+        The saved change set, whose course run exists.
+    """
+    plan_data = {**create_plan_data(), "identity": IDENTITY}
+    outline = create_plan_outline(create_plan(plan_data), None)
+    outlines = [
+        create_outline_with_settings(outline, CourseSettingsOutline.model_validate(create_settings_outline_data()))
+    ]
+    for number in (1, 2):
+        module = ModuleOutline.model_validate(create_module_data(12, number))
+        outlines.append(create_outline_with_module(outlines[-1], module))
+    chunks = [
+        CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None),
+        CourseChunk(kind=ChunkKind.MODULE, first_element_id="12.3"),
+        CourseChunk(kind=ChunkKind.MODULE, first_element_id="12.10"),
+    ]
+    element_texts = {element.id: element.text for element in create_chunked_elements()}
+    change_set = await create_planned_change_set(
+        outline, chunks, ["12.17"], plan_flags, element_texts, user_id, session
+    )
+    course = await create_building_course(change_set, CreatedCourse(course_key, course_key, True), session)
+    for index, flags in enumerate(flags_by_chunk):
+        changes = (
+            ()
+            if index == 0
+            else (
+                CourseChange(
+                    action=ChangeAction.ADD,
+                    node_key=f"section-{index}",
+                    kind=CourseNodeKind.SECTION,
+                    title=f"Week {index}",
+                ),
+            )
+        )
+        applied = tuple(
+            AppliedChange(node_key=change.node_key, status=AppliedChangeStatus.APPLIED) for change in changes
+        )
+        written = WrittenChunk(index, outlines[index], changes, applied, tuple(flags), {})
+        await set_chunk_writing_or_raise(change_set, index, session)
+        await set_chunk_written(change_set, course, written, session)
+    return change_set
 
 
 class StubSource:

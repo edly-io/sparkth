@@ -2550,6 +2550,12 @@ export interface components {
          *         destination_lms: The name of the LMS the course is built in, translated.
          *         course_key: The key of the storyboard course in the LMS once applied, or None.
          *         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
+         *         course_title: The course's title, or None when it cannot be read.
+         *         course_run: The course run the author named, or None when no run is given.
+         *         module_count: The number of modules the course has.
+         *         modules_written: The number of modules written so far.
+         *         questions: The critical flags the author must answer before the build goes on.
+         *         review_groups: The review-later flags, grouped for the author: the course first, then each module.
          */
         ChangeSetPreview: {
             /** Block Statuses */
@@ -2560,6 +2566,10 @@ export interface components {
             changes: components["schemas"]["CourseChange"][];
             /** Course Key */
             course_key: string | null;
+            /** Course Run */
+            course_run: string | null;
+            /** Course Title */
+            course_title: string | null;
             /** Decisions */
             decisions: {
                 [key: string]: components["schemas"]["ChangeDecision"];
@@ -2575,7 +2585,15 @@ export interface components {
             /** Id */
             id: number;
             kind: components["schemas"]["ChangeSetKind"];
+            /** Module Count */
+            module_count: number;
+            /** Modules Written */
+            modules_written: number;
             outline: components["schemas"]["CourseOutline"];
+            /** Questions */
+            questions: components["schemas"]["StoryboardFlag"][];
+            /** Review Groups */
+            review_groups: components["schemas"]["ReviewGroup"][];
             status: components["schemas"]["ChangeSetStatus"];
         };
         /**
@@ -4611,6 +4629,38 @@ export interface components {
          * @enum {string}
          */
         ResponseRequirement: "required" | "optional";
+        /**
+         * ReviewGroup
+         * @description The review-later flags of the course settings or of one module.
+         *
+         *     Attributes:
+         *         module: The module's number, counted from 1, or None for the course settings and front matter.
+         *         title: The module's title, or None for the course settings or when the title is unknown.
+         *         items: The flags, in the order they were raised.
+         */
+        ReviewGroup: {
+            /** Items */
+            items: components["schemas"]["ReviewItem"][];
+            /** Module */
+            module: number | null;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ReviewItem
+         * @description One review-later flag, as the course card lists it.
+         *
+         *     Attributes:
+         *         unit: The title of the unit the flag is about, or of the section or subsection it names; None when it names
+         *             no part.
+         *         message: What the author needs to know.
+         */
+        ReviewItem: {
+            /** Message */
+            message: string;
+            /** Unit */
+            unit: string | null;
+        };
         /**
          * RoleAssignmentListResponse
          * @description The role assignments of one page of users, with how many users there are across all pages.

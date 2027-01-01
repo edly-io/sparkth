@@ -6,22 +6,27 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user, restrict_plugin_use
+from sparkth.plugins.storyboard.change_sets import set_chunk_waiting
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeAction,
     ChangeSetStatus,
     CourseNodeKind,
+    FlagKind,
+    FlagSeverity,
 )
 from sparkth.plugins.storyboard.lib.schemas import (
     CourseChange,
     ResolvedAssignmentType,
     ResolvedGradingPolicy,
+    StoryboardFlag,
 )
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
 from sparkth.plugins.storyboard.tests.helpers import (
     COURSE_KEY,
     create_building,
+    create_built_change_set,
     create_stored_change_set,
     create_written_chunk,
     set_written_chunk,
@@ -162,6 +167,35 @@ async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed
         "u1": "applied",
         "c1": "failed",
     }
+
+
+@pytest.mark.usefixtures("author")
+async def test_the_change_set_route_returns_the_course_card_fields(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    question = StoryboardFlag(kind=FlagKind.CONFLICT, severity=FlagSeverity.CRITICAL, message="Which date is right?")
+    change_set = await create_built_change_set(
+        session,
+        cast(int, current_user.id),
+        [
+            [StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")],
+            [StoryboardFlag(kind=FlagKind.MISSING, message="No answer.", kept_node_key="problem-1")],
+        ],
+    )
+    await set_chunk_waiting(change_set, 2, [question], session)
+
+    body = (await client.get(f"{URL}/{change_set.id}")).json()
+
+    assert body["status"] == ChangeSetStatus.BUILDING
+    assert (body["course_title"], body["course_run"]) == ("Plants", "2026")
+    assert (body["module_count"], body["modules_written"]) == (2, 1)
+    assert [(q["kind"], q["severity"], q["message"]) for q in body["questions"]] == [
+        ("conflict", "critical", "Which date is right?")
+    ]
+    assert body["review_groups"] == [
+        {"module": None, "title": None, "items": [{"unit": None, "message": "No end date."}]},
+        {"module": 1, "title": "Week 1", "items": [{"unit": "Light", "message": "No answer."}]},
+    ]
 
 
 @pytest.mark.usefixtures("author")

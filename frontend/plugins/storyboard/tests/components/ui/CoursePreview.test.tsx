@@ -32,6 +32,12 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     course_key: null,
     decisions: {},
     block_statuses: {},
+    course_title: null,
+    course_run: null,
+    module_count: 0,
+    modules_written: 0,
+    questions: [],
+    review_groups: [],
     outline: {
       writer: "openedx",
       storyboard_revisions: [],

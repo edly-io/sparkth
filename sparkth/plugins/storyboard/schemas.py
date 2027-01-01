@@ -83,6 +83,33 @@ class AttachStoryboardsResponse(BaseModel):
     errors: list[StoryboardLinkError]
 
 
+class ReviewItem(BaseModel):
+    """One review-later flag, as the course card lists it.
+
+    Attributes:
+        unit: The title of the unit the flag is about, or of the section or subsection it names; None when it names
+            no part.
+        message: What the author needs to know.
+    """
+
+    unit: str | None
+    message: str
+
+
+class ReviewGroup(BaseModel):
+    """The review-later flags of the course settings or of one module.
+
+    Attributes:
+        module: The module's number, counted from 1, or None for the course settings and front matter.
+        title: The module's title, or None for the course settings or when the title is unknown.
+        items: The flags, in the order they were raised.
+    """
+
+    module: int | None
+    title: str | None
+    items: list[ReviewItem]
+
+
 class ChangeSetPreview(BaseModel):
     """A proposed change set as the author reviews it, with how its blocks stand once it is applied.
 
@@ -98,6 +125,12 @@ class ChangeSetPreview(BaseModel):
         destination_lms: The name of the LMS the course is built in, translated.
         course_key: The key of the storyboard course in the LMS once applied, or None.
         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
+        course_title: The course's title, or None when it cannot be read.
+        course_run: The course run the author named, or None when no run is given.
+        module_count: The number of modules the course has.
+        modules_written: The number of modules written so far.
+        questions: The critical flags the author must answer before the build goes on.
+        review_groups: The review-later flags, grouped for the author: the course first, then each module.
     """
 
     id: int
@@ -111,6 +144,12 @@ class ChangeSetPreview(BaseModel):
     destination_lms: str
     course_key: str | None
     block_statuses: dict[str, AppliedChangeStatus]
+    course_title: str | None
+    course_run: str | None
+    module_count: int
+    modules_written: int
+    questions: list[StoryboardFlag]
+    review_groups: list[ReviewGroup]
 
 
 class CourseChunk(BaseModel):

@@ -13,6 +13,14 @@ from sparkth.plugins.storyboard.enums import AppliedChangeStatus
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.schemas import AttachStoryboardsRequest, AttachStoryboardsResponse, ChangeSetPreview
 from sparkth.plugins.storyboard.service import attach_storyboard_links
+from sparkth.plugins.storyboard.summary import (
+    get_course_run_or_none,
+    get_course_title_or_none,
+    get_module_count,
+    get_modules_written,
+    get_questions,
+    get_review_groups,
+)
 from sparkth.plugins.storyboard.tools import get_lms_name
 
 router = APIRouter()
@@ -65,7 +73,8 @@ def _create_change_set_preview(change_set: StoryboardChangeSet, course: Storyboa
         course: The storyboard course built from it, or None before it is applied.
 
     Returns:
-        The preview, with the course key and each block's status once the course exists.
+        The preview, with the course key and each block's status once the course exists, and what the course card
+        shows: the course, how many modules are written, the questions and the review-later flags.
     """
     return ChangeSetPreview.model_validate(
         {
@@ -80,6 +89,12 @@ def _create_change_set_preview(change_set: StoryboardChangeSet, course: Storyboa
             "destination_lms": _(get_lms_name(change_set.outline["writer"])),
             "course_key": None if course is None else course.course_key,
             "block_statuses": {} if course is None else _get_block_statuses(change_set, course),
+            "course_title": get_course_title_or_none(change_set),
+            "course_run": get_course_run_or_none(change_set),
+            "module_count": get_module_count(change_set),
+            "modules_written": get_modules_written(change_set),
+            "questions": get_questions(change_set),
+            "review_groups": get_review_groups(change_set),
         }
     )
 
