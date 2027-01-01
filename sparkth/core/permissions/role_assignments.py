@@ -405,7 +405,7 @@ async def delete_role_assignments_at_object(
 
 
 def _get_user_role_assignments() -> Select[Any]:
-    """Select the active role assignments of users who are not deleted.
+    """Get the active role assignments of users who are not deleted.
 
     Returns:
         A select with one row per assignment.
@@ -426,7 +426,7 @@ def _get_user_role_assignments() -> Select[Any]:
 
 
 def _is_assigned_by_system(role_assignments: Subquery) -> ColumnElement[bool]:
-    """Say which role assignments are assigned by the system.
+    """Say which role assignments the system made.
 
     Args:
         role_assignments: The assignments to test, joined to their role.
@@ -444,7 +444,7 @@ def _is_assigned_by_system(role_assignments: Subquery) -> ColumnElement[bool]:
 
 
 def _get_group_role_assignments() -> Select[Any]:
-    """Select the active role assignments of groups, once for each active member who is not deleted.
+    """Get the active role assignments of groups, once for each active member who is not deleted.
 
     Returns:
         A select with one row per member and assignment: the users' assignment columns with the member as the
@@ -532,8 +532,8 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
         Each user's assignments are ordered: assigned by a user, then through a group, then assigned by the system.
     """
     rows = role_assignments.subquery()
-    # ``rows.c`` gives the columns of the assignments. For each assignee, work out: whether every assignment is
-    # assigned by the system, the date of their newest other assignment, and the position of each assignment.
+    # ``rows.c`` gives the columns of the assignments. For each assignee, work out: whether the system made every
+    # assignment, the date of their newest other assignment, and the position of each assignment.
     is_assigned_by_system = rows.c.source == RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value
     source_order = case(
         (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_USER.value, 0),
