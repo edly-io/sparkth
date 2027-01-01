@@ -405,7 +405,7 @@ async def delete_role_assignments_at_object(
 
 
 def _get_user_role_assignments() -> Select[Any]:
-    """Get the active role assignments of users who are not deleted.
+    """Get the query of the active role assignments of users who are not deleted.
 
     Returns:
         A select with one row per assignment.
@@ -444,7 +444,7 @@ def _is_assigned_by_system(role_assignments: Subquery) -> ColumnElement[bool]:
 
 
 def _get_group_role_assignments() -> Select[Any]:
-    """Get the active role assignments of groups, once for each active member who is not deleted.
+    """Get the query of the active role assignments of groups, once for each active member who is not deleted.
 
     Returns:
         A select with one row per member and assignment: the users' assignment columns with the member as the
@@ -480,7 +480,7 @@ def _get_group_role_assignments() -> Select[Any]:
 def _get_filtered_role_assignments(
     role_ids: set[int] | None, scopes: list[str] | None, search: str | None
 ) -> Select[Any]:
-    """Get the active role assignments of users that match the filters, each with its role's name and its source.
+    """Get the query of the active role assignments of users that match the filters, each with its role name and source.
 
     A filter given as ``None`` is not applied.
 
@@ -527,9 +527,9 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
         offset: How many users to skip.
 
     Returns:
-        A select of the assignments of the users on the page, with ``total`` on every row. Users are ordered by
-        their newest assignment, newest first, and users who only have roles assigned by the system come last.
-        Each user's assignments are ordered: assigned by a user, then through a group, then assigned by the system.
+        A select of the assignments of the users on the page, with ``total`` on every row. Users are ordered by their
+        newest assignment, newest first, and users who only have assignments made by the system come last. Each user's
+        assignments are ordered: made by a user, then held through a group, then made by the system.
     """
     rows = role_assignments.subquery()
     # ``rows.c`` gives the columns of the assignments. For each assignee, work out: whether the system made every
@@ -551,7 +551,7 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
         .over(partition_by=assignee, order_by=(source_order, rows.c.assigned_at.desc(), rows.c.id.desc()))
         .label("position"),
     ).subquery()
-    # Assignees with only roles assigned by the system last; the others by their newest assignment, newest first.
+    # Assignees with only assignments made by the system last; the others by their newest assignment, newest first.
     assignee_sort_order = (
         rows_with_assignee_details.c.only_system,
         rows_with_assignee_details.c.newest_assigned_at.desc(),
@@ -619,9 +619,9 @@ async def get_paginated_user_role_assignments(
     Returns:
         The assignment summaries of the users on the page, and the total number of users.
 
-        Users are ordered by their newest assignment, newest first. Users who only have roles assigned by the
-        system come last. Each user's assignments are ordered: assigned by a user, then through a group, then
-        assigned by the system.
+        Users are ordered by their newest assignment, newest first. Users who only have assignments made by the system
+        come last. Each user's assignments are ordered: made by a user, then held through a group, then made by the
+        system.
     """
     filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
     page = _paginate_role_assignments(filtered_assignments, limit, offset)
