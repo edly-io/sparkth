@@ -20,3 +20,24 @@ MISSING_COURSE_IDENTITY_REPLY = (
     "number and run, and end your step with a structured reply that lists the parts the author has not given in "
     "missing_course_identity."
 )
+
+# The refusal of an outline that leaves out an attached storyboard; `{document_id}` is filled with the storyboard's id.
+OUTLINE_UNUSED_STORYBOARD_REFUSAL = (
+    "Document {document_id} is attached as a storyboard but the outline does not use it: read it and place, "
+    "instruct or flag its elements."
+)
+
+# The refusal of a plan that leaves out an attached storyboard; `{document_id}` is filled with the storyboard's id.
+PLAN_UNUSED_STORYBOARD_REFUSAL = (
+    "Document {document_id} is attached as a storyboard but the plan does not list it: add its revision to "
+    "storyboard_revisions, in attachment order."
+)
+
+# The refusal of an outline whose storyboards changed since it was checked.
+OUTLINE_STALE_REFUSAL = "The storyboards changed since the check: read them again and check a new outline."
+
+# The refusal of a plan whose storyboards changed since it was saved.
+PLAN_STALE_REFUSAL = (
+    "The storyboards changed since the plan was saved: read them again and plan the course again with "
+    "storyboard_plan_course."
+)

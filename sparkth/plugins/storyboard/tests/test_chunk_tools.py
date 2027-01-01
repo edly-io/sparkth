@@ -5,6 +5,7 @@
 from typing import Any, cast
 
 import pytest
+from pydantic import ValidationError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -13,6 +14,7 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import ChangeSetKind, ChangeSetStatus, ChunkKind, ChunkStatus, ElementKind
+from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.schemas import CoursePlan
 from sparkth.plugins.storyboard.tests.helpers import (
@@ -164,17 +166,16 @@ async def test_planning_returns_every_plan_and_fidelity_error(session: AsyncSess
     assert len((await session.exec(select(StoryboardChangeSet))).all()) == saved
 
 
-async def test_planning_refuses_a_flag_that_names_a_node(session: AsyncSession) -> None:
-    """A plan has no nodes, so a flag naming one is refused with a message the agent can fix, not a crash."""
-    document_id = await attach_storyboard(session)
+@pytest.mark.parametrize("node_field", ["node_key", "kept_node_key"])
+async def test_a_plan_whose_flag_names_a_node_is_refused_by_the_schema(node_field: str) -> None:
+    """A plan has no nodes yet, so the tool call is refused at the schema, with a message the agent can fix."""
     flag = {"kind": "missing", "message": "No end date.", "severity": "review_later"}
-    assert "saved" in await storyboard_plan_course(_create_plan_of(document_id, flags=[flag]))  # positive control
+    assert _create_plan_of(1, flags=[flag]).flags  # positive control: the same flag without a node
 
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_plan_course(_create_plan_of(document_id, flags=[{**flag, "node_key": "unit-1"}]))
+    with pytest.raises(ValidationError) as raised:
+        _create_plan_of(1, flags=[{**flag, node_field: "unit-1"}])
 
-    assert "node_key" in str(raised.value)
-    assert len((await session.exec(select(StoryboardChangeSet))).all()) == 1
+    assert "A plan flag names no node: leave node_key and kept_node_key out." in str(raised.value)
 
 
 async def test_planning_with_a_critical_flag_saves_nothing_and_asks_the_questions(session: AsyncSession) -> None:
@@ -210,7 +211,8 @@ async def test_planning_refuses_an_attached_storyboard_it_leaves_out(session: As
             await storyboard_plan_course(_create_plan_of(first))
         saved = await storyboard_plan_course(_create_plan_of(first, storyboard_revisions=revisions))  # control
 
-    assert f"Document {second} is attached as a storyboard but the outline does not use it" in str(raised.value)
+    assert f"Document {second} is attached as a storyboard but the plan does not list it" in str(raised.value)
+    assert "add its revision to storyboard_revisions" in str(raised.value)
     assert "saved" in saved
 
 
@@ -254,7 +256,9 @@ async def test_a_second_call_never_creates_a_second_run(session: AsyncSession, c
     with pytest.raises(ToolFailure) as raised:
         await _create_building_course(change_set_id)
 
-    assert "already applied or is stale" in str(raised.value)
+    assert "go on writing the course" in str(raised.value)
+    assert "new outline" not in str(raised.value)
+    assert "storyboard_plan_course" not in str(raised.value)
     assert len(course_writer.created) == 1
     assert len((await session.exec(select(StoryboardCourse))).all()) == 1
 
@@ -305,8 +309,30 @@ async def test_creating_with_a_changed_revision_marks_the_change_set_stale_and_c
     with pytest.raises(ToolFailure) as raised:
         await _create_building_course(change_set_id)
 
-    assert "changed since the check" in str(raised.value)
+    assert "changed since the plan was saved" in str(raised.value)
+    assert "plan the course again with storyboard_plan_course" in str(raised.value)
+    assert "new outline" not in str(raised.value)
     assert (await _get_saved_change_set(change_set_id, session)).status == ChangeSetStatus.STALE
     assert course_writer.created == []
     assert course_writer.applied == []
     assert (await session.exec(select(StoryboardCourse))).all() == []
+
+
+async def test_creating_a_course_applied_by_another_call_says_the_run_was_not_recorded(
+    session: AsyncSession, course_writer: StubCourseWriter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the change set stops being applicable while the run is created, the author is told it was not recorded."""
+    document_id = await attach_storyboard(session)
+    change_set_id = await _plan_a_course(document_id)
+
+    async def refuse_to_record(*_args: object) -> None:
+        raise ChangeSetNotApplicable(change_set_id)
+
+    monkeypatch.setattr("sparkth.plugins.storyboard.tools.create_building_course", refuse_to_record)
+
+    with pytest.raises(ToolFailure) as raised:
+        await _create_building_course(change_set_id)
+
+    assert "course-v1:Edly+P101+2026" in str(raised.value)
+    assert "was not recorded" in str(raised.value)
+    assert len(course_writer.created) == 1

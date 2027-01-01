@@ -4,7 +4,6 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import cast
 
-from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import current_user_id
@@ -32,7 +31,13 @@ from sparkth.plugins.storyboard.chunks import (
     get_plan_errors,
     get_shared_part_starts,
 )
-from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
+from sparkth.plugins.storyboard.constants import (
+    MISSING_COURSE_IDENTITY_REPLY,
+    OUTLINE_STALE_REFUSAL,
+    OUTLINE_UNUSED_STORYBOARD_REFUSAL,
+    PLAN_STALE_REFUSAL,
+    PLAN_UNUSED_STORYBOARD_REFUSAL,
+)
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
@@ -237,11 +242,12 @@ async def _get_outline_writer_or_raise(writer_name: str) -> CourseWriter:
     )
 
 
-async def _raise_for_unused_storyboards(used_ids: Sequence[int], session: AsyncSession) -> None:
-    """Refuse an outline that leaves out a storyboard the author attached.
+async def _raise_for_unused_storyboards(used_ids: Sequence[int], refusal: str, session: AsyncSession) -> None:
+    """Refuse an outline or a plan that leaves out a storyboard the author attached.
 
     Args:
-        used_ids: The ids of the storyboards the outline names.
+        used_ids: The ids of the storyboards the outline or plan names.
+        refusal: The line that refuses one storyboard, with `{document_id}` where its id goes.
         session: The database session.
 
     Raises:
@@ -249,13 +255,7 @@ async def _raise_for_unused_storyboards(used_ids: Sequence[int], session: AsyncS
     """
     unused = [document_id for document_id in await get_attached_storyboard_ids(session) if document_id not in used_ids]
     if unused:
-        raise ToolFailure(
-            "\n".join(
-                f"Document {document_id} is attached as a storyboard but the outline does not use it: read it and "
-                "place, instruct or flag its elements."
-                for document_id in unused
-            )
-        )
+        raise ToolFailure("\n".join(refusal.format(document_id=document_id) for document_id in unused))
 
 
 def _get_element_texts(outline: CourseOutline, storyboards: Sequence[Storyboard]) -> dict[str, str]:
@@ -345,7 +345,7 @@ async def storyboard_check_outline(outline: CourseOutline) -> str:
     writer = await _get_outline_writer_or_raise(outline.writer)
     async with session_scope() as session:
         document_ids = [revision.document_id for revision in outline.storyboard_revisions]
-        await _raise_for_unused_storyboards(document_ids, session)
+        await _raise_for_unused_storyboards(document_ids, OUTLINE_UNUSED_STORYBOARD_REFUSAL, session)
         read = await _get_storyboards_or_raise(document_ids, session)
         storyboards = [item.storyboard for item in read]
         report = get_fidelity_report(outline, storyboards, writer)
@@ -382,6 +382,11 @@ async def _get_proposed_change_set_or_raise(
         raise ToolFailure(f"Change set {change_set_id} does not exist.") from error
     if change_set.kind != ChangeSetKind.CREATE:
         raise ToolFailure(f"Change set {change_set_id} does not create a course.")
+    if change_set.status == ChangeSetStatus.BUILDING:
+        raise ToolFailure(
+            f"Change set {change_set_id} already has its course, which is being built. Do not create it again and do "
+            "not plan again: go on writing the course."
+        )
     if change_set.status != ChangeSetStatus.PROPOSED or change_set.storyboard_course_id is not None:
         raise ToolFailure(
             f"Change set {change_set_id} was already applied or is stale, so it cannot create a course again. "
@@ -405,13 +410,14 @@ def _is_stale(change_set: StoryboardChangeSet, read: Sequence[ReadStoryboard]) -
 
 
 async def _raise_if_stale(
-    change_set: StoryboardChangeSet, read: Sequence[ReadStoryboard], session: AsyncSession
+    change_set: StoryboardChangeSet, read: Sequence[ReadStoryboard], refusal: str, session: AsyncSession
 ) -> None:
     """Mark a change set stale and refuse when a storyboard changed since the change set was checked.
 
     Args:
         change_set: The change set.
         read: The storyboards as they were just read.
+        refusal: The message of the refusal.
         session: The database session.
 
     Raises:
@@ -419,7 +425,7 @@ async def _raise_if_stale(
     """
     if _is_stale(change_set, read):
         await set_change_set_status(change_set, ChangeSetStatus.STALE, session)
-        raise ToolFailure("The storyboards changed since the check: read them again and check a new outline.")
+        raise ToolFailure(refusal)
 
 
 def _get_applied_elsewhere_failure(change_set_id: int, course_key: str) -> ToolFailure:
@@ -569,7 +575,7 @@ async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
         if outline.identity is None:
             raise ToolFailure("The change set has no course identity: check a new outline that has one.")
         read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
-        await _raise_if_stale(change_set, read, session)
+        await _raise_if_stale(change_set, read, OUTLINE_STALE_REFUSAL, session)
         writer = await _get_outline_writer_or_raise(outline.writer)
         elements = get_elements_by_id([item.storyboard for item in read])
         title = get_reference_text(outline.settings.title, elements)
@@ -581,29 +587,6 @@ async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
         except ChangeSetNotApplicable as error:
             raise _get_applied_elsewhere_failure(change_set_id, created.course_key) from error
     return _create_result(created, changes, applied, [StoryboardFlag.model_validate(flag) for flag in change_set.flags])
-
-
-def _create_plan_outline_or_raise(plan: CoursePlan) -> CourseOutline:
-    """Create the outline of a plan in the time zone of the turn's author, refusing a plan that names a node.
-
-    Args:
-        plan: The course plan.
-
-    Returns:
-        The outline, with no section yet.
-
-    Raises:
-        ToolFailure: When a flag of the plan names a node, which a plan does not have.
-    """
-    try:
-        outline = create_plan_outline(plan, None)
-    except ValidationError as error:
-        logger.warning("A course plan was refused as an outline: %s", error.error_count())
-        raise ToolFailure(
-            "A plan has no nodes yet, so none of its flags may name a node: leave node_key and kept_node_key out and "
-            "cite the elements the flag is about in references."
-        ) from error
-    return _create_outline_in_author_time_zone(outline)
 
 
 def _get_plan_report_or_raise(
@@ -681,9 +664,9 @@ async def storyboard_plan_course(plan: CoursePlan) -> str:
     writer = await _get_outline_writer_or_raise(plan.writer)
     async with session_scope() as session:
         document_ids = [revision.document_id for revision in plan.storyboard_revisions]
-        await _raise_for_unused_storyboards(document_ids, session)
+        await _raise_for_unused_storyboards(document_ids, PLAN_UNUSED_STORYBOARD_REFUSAL, session)
         storyboards = [item.storyboard for item in await _get_storyboards_or_raise(document_ids, session)]
-        outline = _create_plan_outline_or_raise(plan)
+        outline = _create_outline_in_author_time_zone(create_plan_outline(plan, None))
         report = _get_plan_report_or_raise(plan, outline, storyboards, writer)
         critical_flags = [flag for flag in plan.flags if flag.severity == FlagSeverity.CRITICAL]
         if critical_flags:
@@ -757,7 +740,7 @@ async def _create_building_course(change_set_id: int) -> str:
         if outline.identity is None:
             raise ToolFailure("The change set has no course identity: plan the course again with one.")
         read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
-        await _raise_if_stale(change_set, read, session)
+        await _raise_if_stale(change_set, read, PLAN_STALE_REFUSAL, session)
         writer = await _get_outline_writer_or_raise(outline.writer)
         storyboards = [item.storyboard for item in read]
         title = get_reference_text(outline.settings.title, get_elements_by_id(storyboards))
