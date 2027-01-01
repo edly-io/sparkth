@@ -121,7 +121,7 @@ class TestRoleEvents:
         assert event.old_values == {"name": "grader", "description": "Grades stuff"}
         assert event.new_values is None
 
-    async def test_delete_records_unassigned_for_active_grants_scoped_to_role(
+    async def test_delete_records_unassigned_for_active_assignments_scoped_to_role(
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         target = await _role(session, "target")
@@ -377,7 +377,7 @@ class TestGroupEvents:
         assert role_revoked.old_values == _global_assignment(role)
         _assert_envelope(deleted, "group.deleted", "group", group_id)
 
-    async def test_delete_records_unassigned_for_grants_scoped_to_group(
+    async def test_delete_records_unassigned_for_assignments_scoped_to_group(
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         group = await _group(session)

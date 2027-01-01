@@ -266,9 +266,9 @@ passwords.
 ## Permissions
 
 Sparkth authorizes actions with a scoped role-based access control (RBAC) model: roles bundle
-permissions and are granted at scopes (platform-wide or per-object), to individual users or to
-**groups** — flat, named sets of users whose members all inherit the group's role grants, so
-bulk access is one grant instead of one assignment per user. Roles and groups are managed
+permissions and are assigned at scopes (platform-wide or per-object), to individual users or to
+**groups** — flat, named sets of users whose members all inherit the group's role assignments, so
+bulk access is one assignment instead of one per user. Roles and groups are managed
 through the REST API under `/api/v1/permissions`; user-role assignment and group membership
 are managed via the CLI. See the [permissions guide](docs/guides/permissions.md).
 

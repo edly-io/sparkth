@@ -29,9 +29,9 @@ def resolve_scope(scope: str) -> PermissionScope:
 def validate_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
     """Exit non-zero when a ``plugin`` scope names a plugin that is not loaded.
 
-    A mistyped plugin name would store a grant that reaches no plugin. Only the ``plugin`` scope is
-    checked; any other scope kind passes with the object id as given. The message says which plugin
-    is not loaded and lists the loaded ones.
+    A mistyped plugin name would store an assignment that reaches no plugin. Only the ``plugin`` scope is checked; any
+    other scope passes with the object id as given. The message says which plugin is not loaded and lists the loaded
+    ones.
     """
     try:
         validate_plugin_scope_object(permission_scope, scope_object_id)

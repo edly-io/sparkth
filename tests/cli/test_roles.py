@@ -164,7 +164,7 @@ async def test_assign_role_object_bearing_group_scope_with_id_succeeds(cli_sessi
 
 async def test_assign_role_unknown_plugin_exits_and_persists_nothing(cli_session: AsyncSession) -> None:
     await _seed_user_and_role(cli_session)
-    # A mistyped plugin name would store a grant that reaches no plugin.
+    # A mistyped plugin name would store an assignment that reaches no plugin.
     with pytest.raises(typer.Exit) as excinfo:
         await roles._assign_role("alice", "admin", "plugin", "slak")
     assert excinfo.value.exit_code == 1
@@ -250,7 +250,7 @@ async def test_revoke_role_names_the_scope_object_in_its_messages(
     assert "alice holds no 'admin' assignment at plugin:slack; nothing revoked." in out
 
 
-async def test_revoke_role_removes_a_grant_left_on_a_plugin_that_is_not_loaded(cli_session: AsyncSession) -> None:
+async def test_revoke_role_removes_an_assignment_left_on_a_plugin_that_is_not_loaded(cli_session: AsyncSession) -> None:
     await _seed_user_and_role(cli_session)
     user = (await cli_session.exec(select(User))).one()
     role = (await cli_session.exec(select(Role))).one()
@@ -312,7 +312,7 @@ async def test_revoke_role_attributes_its_audit_event_to_the_cli(
     assert (event.source, event.actor_type, event.actor_label) == ("cli", "system", "cli")
 
 
-async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_grant(cli_session: AsyncSession) -> None:
+async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_assignment(cli_session: AsyncSession) -> None:
     user = User(name="A", username="alice", email="alice@e.com", hashed_password="x")
     cli_session.add(user)
     await cli_session.flush()
