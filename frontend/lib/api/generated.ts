@@ -4651,8 +4651,7 @@ export interface components {
          * @description One review-later flag, as the course card lists it.
          *
          *     Attributes:
-         *         unit: The title of the unit the flag is about, or of the section or subsection it names; None when it names
-         *             no part.
+         *         unit: The title of the unit, subsection or section the flag names, or None when it names no known part.
          *         message: What the author needs to know.
          */
         ReviewItem: {

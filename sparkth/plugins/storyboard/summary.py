@@ -16,6 +16,9 @@ from sparkth.plugins.storyboard.lib.schemas import (
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
 from sparkth.plugins.storyboard.schemas import CourseChunk, ReviewGroup, ReviewItem
 
+# The statuses in which a change set without chunks has written all its modules.
+WRITTEN_STATUSES = (ChangeSetStatus.APPLIED, ChangeSetStatus.PARTLY_APPLIED)
+
 
 def _get_reference_text_or_none(reference: ElementReference, element_texts: Mapping[str, str]) -> str | None:
     """Get the text a reference holds: its excerpt, else the text of its element.
@@ -176,7 +179,7 @@ def get_module_count(change_set: StoryboardChangeSet) -> int:
 def get_modules_written(change_set: StoryboardChangeSet) -> int:
     """Get the number of modules written so far.
 
-    A change set without chunks has written all its modules once it is applied, and none before.
+    A change set without chunks has written all its modules once it is applied or partly applied, and none before.
 
     Args:
         change_set: The change set.
@@ -186,12 +189,14 @@ def get_modules_written(change_set: StoryboardChangeSet) -> int:
     """
     chunks = get_chunks(change_set)
     if not chunks:
-        return get_module_count(change_set) if change_set.status == ChangeSetStatus.APPLIED else 0
+        return get_module_count(change_set) if change_set.status in WRITTEN_STATUSES else 0
     return sum(chunk.kind == ChunkKind.MODULE and chunk.status == ChunkStatus.WRITTEN for chunk in chunks)
 
 
 def get_questions(change_set: StoryboardChangeSet) -> list[StoryboardFlag]:
     """Get the critical flags the author must answer before the build goes on.
+
+    A change set that is not building has no questions to answer.
 
     Args:
         change_set: The change set.
@@ -199,6 +204,8 @@ def get_questions(change_set: StoryboardChangeSet) -> list[StoryboardFlag]:
     Returns:
         The critical flags of the chunks that wait, in chunk order.
     """
+    if change_set.status != ChangeSetStatus.BUILDING:
+        return []
     return [
         flag for chunk in get_chunks(change_set) if chunk.status == ChunkStatus.PENDING for flag in chunk.critical_flags
     ]

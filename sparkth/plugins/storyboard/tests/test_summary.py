@@ -123,6 +123,29 @@ async def test_a_critical_flag_is_a_question_and_never_a_review_item(session: As
     assert QUESTION.message not in messages
 
 
+async def test_a_stale_change_set_shows_no_questions(session: AsyncSession, current_user: User) -> None:
+    change_set = await create_built_change_set(session, cast(int, current_user.id), [[create_flag("Course note.")]])
+    await set_chunk_waiting(change_set, 1, [QUESTION], session)
+    assert change_set.status == ChangeSetStatus.BUILDING
+    assert get_questions(change_set) == [QUESTION]
+
+    change_set.status = ChangeSetStatus.STALE
+
+    assert get_questions(change_set) == []
+
+
+async def test_the_plan_flags_form_the_course_group_before_the_settings_are_written(
+    session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_built_change_set(
+        session, cast(int, current_user.id), [], plan_flags=[create_flag("Plan one.")]
+    )
+
+    assert get_review_groups(change_set) == [
+        ReviewGroup(module=None, title=None, items=[ReviewItem(unit=None, message="Plan one.")])
+    ]
+
+
 async def test_every_review_flag_lands_in_exactly_one_group(session: AsyncSession, current_user: User) -> None:
     flags_by_chunk = [
         [create_flag("Settings one."), create_flag("Settings two.")],
@@ -183,3 +206,15 @@ async def test_an_old_change_set_counts_its_sections_as_modules(session: AsyncSe
     change_set.status = ChangeSetStatus.APPLIED  # an old change set was applied by the whole-course create path
 
     assert (get_module_count(change_set), get_modules_written(change_set)) == (1, 1)
+
+
+async def test_an_old_partly_applied_change_set_counts_its_modules_as_written(
+    session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    assert change_set.status == ChangeSetStatus.PROPOSED
+    assert get_modules_written(change_set) == 0
+
+    change_set.status = ChangeSetStatus.PARTLY_APPLIED
+
+    assert get_modules_written(change_set) == 1
