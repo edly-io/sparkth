@@ -12,7 +12,7 @@ import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 
 type ReviewGroup = ChangeSetPreview["review_groups"][number];
 type Status = ChangeSetPreview["status"];
-type BlockStatus = ChangeSetPreview["block_statuses"][string];
+type UnsettledPart = ChangeSetPreview["unsettled_parts"][number];
 type LoadState =
   | { status: "loading" }
   | { status: "failed" }
@@ -32,7 +32,7 @@ const REVIEWED_STATUSES: Status[] = ["applied", "partly_applied", "stale"];
 
 /** The block statuses that need the author's attention, each with the text that says how many parts have it. */
 const UNSETTLED_PARTS: {
-  status: BlockStatus;
+  status: UnsettledPart["status"];
   message: "notCreated" | "differs" | "notVerified";
 }[] = [
   { status: "failed", message: "notCreated" },
@@ -155,14 +155,11 @@ function ReviewView({ groups }: { groups: ReviewGroup[] }) {
 function UnsettledPartsView({ summary }: { summary: ChangeSetPreview }) {
   const t = useTranslations("storyboard.summary");
   const format = useFormatter();
-  const names = new Map(
-    summary.changes.map((change) => [change.node_key, change.title || change.kind]),
-  );
   const notes = UNSETTLED_PARTS.map(({ status, message }) => ({
     message,
-    titles: Object.entries(summary.block_statuses)
-      .filter(([, blockStatus]) => blockStatus === status)
-      .map(([nodeKey]) => names.get(nodeKey) ?? nodeKey),
+    titles: summary.unsettled_parts
+      .filter((part) => part.status === status)
+      .map((part) => part.title || part.kind),
   })).filter(({ titles }) => titles.length > 0);
   if (notes.length === 0) return null;
   return (

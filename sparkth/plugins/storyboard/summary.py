@@ -3,9 +3,17 @@
 # This file was generated with LLM assistance.
 
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 from sparkth.plugins.storyboard.change_sets import get_chunks
-from sparkth.plugins.storyboard.enums import ChangeSetStatus, ChunkKind, ChunkStatus, CourseNodeKind, FlagSeverity
+from sparkth.plugins.storyboard.enums import (
+    AppliedChangeStatus,
+    ChangeSetStatus,
+    ChunkKind,
+    ChunkStatus,
+    CourseNodeKind,
+    FlagSeverity,
+)
 from sparkth.plugins.storyboard.lib.schemas import (
     CourseIdentity,
     CourseOutline,
@@ -13,11 +21,14 @@ from sparkth.plugins.storyboard.lib.schemas import (
     OutlineNode,
     StoryboardFlag,
 )
-from sparkth.plugins.storyboard.models import StoryboardChangeSet
-from sparkth.plugins.storyboard.schemas import CourseChunk, ReviewGroup, ReviewItem
+from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
+from sparkth.plugins.storyboard.schemas import CourseChunk, ReviewGroup, ReviewItem, UnsettledPart
 
 # The statuses in which a change set without chunks has written all its modules.
 WRITTEN_STATUSES = (ChangeSetStatus.APPLIED, ChangeSetStatus.PARTLY_APPLIED)
+
+# The statuses of a part that the author must look at once the course is written.
+UNSETTLED_STATUSES = (AppliedChangeStatus.FAILED, AppliedChangeStatus.DIFFERS, AppliedChangeStatus.NOT_VERIFIED)
 
 
 def _get_reference_text_or_none(reference: ElementReference, element_texts: Mapping[str, str]) -> str | None:
@@ -246,3 +257,24 @@ def get_review_groups(change_set: StoryboardChangeSet) -> list[ReviewGroup]:
         )
         start = end
     return [group for group in groups if group.items]
+
+
+def get_unsettled_parts(change_set: StoryboardChangeSet, course: StoryboardCourse) -> list[UnsettledPart]:
+    """Get the parts of the course that were not created, were changed in the LMS or could not be verified.
+
+    A change the course has no block for was not created.
+
+    Args:
+        change_set: The change set.
+        course: The storyboard course built from it.
+
+    Returns:
+        The parts, in change order; empty when every part is applied.
+    """
+    parts: list[UnsettledPart] = []
+    for change in change_set.changes:
+        node = course.node_map.get(change["node_key"])
+        status = AppliedChangeStatus.FAILED if node is None else AppliedChangeStatus(cast(str, node["status"]))
+        if status in UNSETTLED_STATUSES:
+            parts.append(UnsettledPart(title=change["title"], kind=change["kind"], status=status))
+    return parts

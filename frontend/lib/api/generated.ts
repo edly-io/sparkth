@@ -2551,6 +2551,7 @@ export interface components {
          *         course_key: The key of the storyboard course in the LMS once its run exists, or None.
          *         studio_url: The address of the course outline in the LMS's authoring app, or None when it was not kept.
          *         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
+         *         unsettled_parts: The parts that were not created, were changed in the LMS or could not be verified.
          *         course_title: The course's title, or None when it cannot be read.
          *         course_run: The course run the author named, or None when no run is given.
          *         module_count: The number of modules the course has.
@@ -2598,6 +2599,8 @@ export interface components {
             status: components["schemas"]["ChangeSetStatus"];
             /** Studio Url */
             studio_url: string | null;
+            /** Unsettled Parts */
+            unsettled_parts: components["schemas"]["UnsettledPart"][];
         };
         /**
          * ChangeSetStatus
@@ -5219,6 +5222,22 @@ export interface components {
             placeholder_title?: string | null;
             /** @description The element holding this node's title. */
             title?: components["schemas"]["ElementReference"] | null;
+        };
+        /**
+         * UnsettledPart
+         * @description One part of the course that was not created, was changed in the LMS or could not be verified.
+         *
+         *     Attributes:
+         *         title: The part's title, or None when it has none.
+         *         kind: The kind of course part, e.g. `unit` or `video`.
+         *         status: How the part stands: failed, differs or not verified.
+         */
+        UnsettledPart: {
+            /** Kind */
+            kind: string;
+            status: components["schemas"]["AppliedChangeStatus"];
+            /** Title */
+            title: string | null;
         };
         /**
          * UpdatePluginRequest

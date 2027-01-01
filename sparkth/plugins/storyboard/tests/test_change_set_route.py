@@ -100,6 +100,7 @@ async def test_the_owner_reads_a_change_sets_preview(
     assert body["course_key"] is None
     assert body["studio_url"] is None
     assert body["block_statuses"] == {}
+    assert body["unsettled_parts"] == []
 
 
 @pytest.mark.usefixtures("author")
@@ -148,6 +149,10 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
         "u1": "differs",
         "c1": "not_verified",
     }
+    assert body["unsettled_parts"] == [
+        {"title": None, "kind": "unit", "status": "differs"},
+        {"title": None, "kind": "text", "status": "not_verified"},
+    ]
 
 
 @pytest.mark.usefixtures("author")
@@ -173,6 +178,7 @@ async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed
         "u1": "applied",
         "c1": "failed",
     }
+    assert body["unsettled_parts"] == [{"title": None, "kind": "text", "status": "failed"}]
 
 
 @pytest.mark.usefixtures("author")

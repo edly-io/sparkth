@@ -16,8 +16,7 @@ const POLL_EVERY_MS = 5_000;
 
 type Question = ChangeSetPreview["questions"][number];
 type ReviewItem = ChangeSetPreview["review_groups"][number]["items"][number];
-type Change = ChangeSetPreview["changes"][number];
-type BlockStatus = ChangeSetPreview["block_statuses"][string];
+type UnsettledPart = ChangeSetPreview["unsettled_parts"][number];
 
 function createQuestion(message: string): Question {
   return { kind: "missing", severity: "critical", message, references: [] };
@@ -27,8 +26,12 @@ function createItem(message: string, unit: string | null = null): ReviewItem {
   return { unit, message };
 }
 
-function createChange(nodeKey: string, kind: Change["kind"], title: string | null = null): Change {
-  return { action: "add", kind, node_key: nodeKey, title, files: [] };
+function createPart(
+  kind: string,
+  status: UnsettledPart["status"],
+  title: string | null = null,
+): UnsettledPart {
+  return { title, kind, status };
 }
 
 function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPreview {
@@ -41,6 +44,7 @@ function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     studio_url: null,
     decisions: {},
     block_statuses: {},
+    unsettled_parts: [],
     course_title: "Intro to Chess",
     course_run: "2027_T1",
     module_count: 3,
@@ -272,12 +276,10 @@ describe("CourseSummary", () => {
     reply(
       createSummary({
         status: "partly_applied",
-        block_statuses: { u1: "failed", v1: "differs", p1: "not_verified", t1: "applied" },
-        changes: [
-          createChange("u1", "unit", "Pieces"),
-          createChange("v1", "video"),
-          createChange("p1", "problem", "Quiz 1"),
-          createChange("t1", "text", "Welcome"),
+        unsettled_parts: [
+          createPart("unit", "failed", "Pieces"),
+          createPart("video", "differs"),
+          createPart("problem", "not_verified", "Quiz 1"),
         ],
       }),
     );
@@ -295,8 +297,10 @@ describe("CourseSummary", () => {
     reply(
       createSummary({
         status: "partly_applied",
-        block_statuses: { u1: "failed", u2: "failed" },
-        changes: [createChange("u1", "unit", "Pieces"), createChange("u2", "unit", "Endgames")],
+        unsettled_parts: [
+          createPart("unit", "failed", "Pieces"),
+          createPart("unit", "failed", "Endgames"),
+        ],
       }),
     );
     renderSummary("Confirm");
@@ -306,7 +310,7 @@ describe("CourseSummary", () => {
     ).toBeInTheDocument();
   });
 
-  it.each<[BlockStatus, string]>([
+  it.each<[UnsettledPart["status"], string]>([
     ["differs", "1 part was changed in Studio: Pieces"],
     ["not_verified", "1 part could not be verified: Pieces"],
     ["failed", "1 part was not created: Pieces"],
@@ -314,8 +318,7 @@ describe("CourseSummary", () => {
     reply(
       createSummary({
         status: "partly_applied",
-        block_statuses: { u1: status },
-        changes: [createChange("u1", "unit", "Pieces")],
+        unsettled_parts: [createPart("unit", status, "Pieces")],
       }),
     );
     renderSummary("Confirm");
@@ -328,8 +331,6 @@ describe("CourseSummary", () => {
       createSummary({
         status: "applied",
         modules_written: 3,
-        block_statuses: { u1: "applied", u2: "applied" },
-        changes: [createChange("u1", "unit", "Pieces"), createChange("u2", "unit", "Endgames")],
       }),
     );
     renderSummary("Confirm");
@@ -342,8 +343,7 @@ describe("CourseSummary", () => {
     reply(
       createSummary({
         status: "stale",
-        block_statuses: { u1: "failed" },
-        changes: [createChange("u1", "unit", "Pieces")],
+        unsettled_parts: [createPart("unit", "failed", "Pieces")],
       }),
     );
     renderSummary("Confirm");
@@ -355,8 +355,7 @@ describe("CourseSummary", () => {
     reply(
       createSummary({
         status: "building",
-        block_statuses: { u1: "failed" },
-        changes: [createChange("u1", "unit", "Pieces")],
+        unsettled_parts: [createPart("unit", "failed", "Pieces")],
       }),
     );
     renderSummary("Confirm");

@@ -20,6 +20,7 @@ from sparkth.plugins.storyboard.summary import (
     get_modules_written,
     get_questions,
     get_review_groups,
+    get_unsettled_parts,
 )
 from sparkth.plugins.storyboard.tools import get_lms_name
 
@@ -91,6 +92,7 @@ def _create_change_set_preview(change_set: StoryboardChangeSet, course: Storyboa
             "course_key": None if course is None else course.course_key,
             "studio_url": None if course is None else course.url,
             "block_statuses": {} if course is None else _get_block_statuses(change_set, course),
+            "unsettled_parts": [] if course is None else get_unsettled_parts(change_set, course),
             "course_title": get_course_title_or_none(change_set),
             "course_run": get_course_run_or_none(change_set),
             "module_count": get_module_count(change_set),

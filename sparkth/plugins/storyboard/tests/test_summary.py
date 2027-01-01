@@ -4,17 +4,27 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.plugins.storyboard.change_sets import set_chunk_waiting
-from sparkth.plugins.storyboard.enums import ChangeSetStatus, FlagKind, FlagSeverity
-from sparkth.plugins.storyboard.lib.schemas import StoryboardFlag
-from sparkth.plugins.storyboard.schemas import ReviewGroup, ReviewItem
+from sparkth.plugins.storyboard.enums import (
+    AppliedChangeStatus,
+    ChangeAction,
+    ChangeSetStatus,
+    CourseNodeKind,
+    FlagKind,
+    FlagSeverity,
+)
+from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, StoryboardFlag
+from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
+from sparkth.plugins.storyboard.schemas import ReviewGroup, ReviewItem, UnsettledPart
 from sparkth.plugins.storyboard.summary import (
     get_course_title_or_none,
     get_module_count,
     get_modules_written,
     get_questions,
     get_review_groups,
+    get_unsettled_parts,
 )
 from sparkth.plugins.storyboard.tests.helpers import (
+    COURSE_KEY,
     create_built_change_set,
     create_stored_change_set,
 )
@@ -218,3 +228,85 @@ async def test_an_old_partly_applied_change_set_counts_its_modules_as_written(
     change_set.status = ChangeSetStatus.PARTLY_APPLIED
 
     assert get_modules_written(change_set) == 1
+
+
+def create_parts_changes() -> list[CourseChange]:
+    """Create the changes that add a titled unit, an untitled video, a titled problem and a titled text."""
+    return [
+        CourseChange(action=ChangeAction.ADD, node_key=key, kind=kind, title=title)
+        for key, kind, title in (
+            ("u1", CourseNodeKind.UNIT, "Pieces"),
+            ("v1", CourseNodeKind.VIDEO, None),
+            ("p1", CourseNodeKind.PROBLEM, "Quiz 1"),
+            ("t1", CourseNodeKind.TEXT, "Welcome"),
+        )
+    ]
+
+
+def create_applied_changes(statuses: dict[str, AppliedChangeStatus]) -> list[AppliedChange]:
+    """Create how each change stands once it is applied, by node key."""
+    return [
+        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
+        for key, status in statuses.items()
+    ]
+
+
+def create_course(change_set: StoryboardChangeSet, applied: list[AppliedChange]) -> StoryboardCourse:
+    """Create the unsaved course built from a change set, with a block for each change that did not fail."""
+    return StoryboardCourse(
+        user_id=change_set.user_id,
+        publishing_plugin="openedx",
+        course_key=COURSE_KEY,
+        document_ids=[],
+        applied_outline={},
+        revisions=[],
+        node_map={
+            change.node_key: {"locator": change.locator, "fingerprint": change.fingerprint, "status": change.status}
+            for change in applied
+            if change.status != AppliedChangeStatus.FAILED
+        },
+    )
+
+
+async def test_the_unsettled_parts_are_the_changes_not_created_changed_or_not_verified_in_change_order(
+    session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id), changes=create_parts_changes())
+    applied = create_applied_changes(
+        {
+            "u1": AppliedChangeStatus.FAILED,
+            "v1": AppliedChangeStatus.DIFFERS,
+            "p1": AppliedChangeStatus.NOT_VERIFIED,
+            "t1": AppliedChangeStatus.APPLIED,
+        }
+    )
+    course = create_course(change_set, applied)
+
+    assert get_unsettled_parts(change_set, course) == [
+        UnsettledPart(title="Pieces", kind="unit", status=AppliedChangeStatus.FAILED),
+        UnsettledPart(title=None, kind="video", status=AppliedChangeStatus.DIFFERS),
+        UnsettledPart(title="Quiz 1", kind="problem", status=AppliedChangeStatus.NOT_VERIFIED),
+    ]
+
+
+async def test_a_change_the_course_has_no_block_for_is_an_unsettled_part_that_was_not_created(
+    session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id), changes=create_parts_changes())
+    applied = create_applied_changes({key: AppliedChangeStatus.APPLIED for key in ("u1", "p1", "t1")})
+    course = create_course(change_set, applied)
+    assert "v1" not in course.node_map
+
+    assert get_unsettled_parts(change_set, course) == [
+        UnsettledPart(title=None, kind="video", status=AppliedChangeStatus.FAILED)
+    ]
+
+
+async def test_a_course_whose_every_part_is_applied_has_no_unsettled_parts(
+    session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id), changes=create_parts_changes())
+    applied = create_applied_changes({key: AppliedChangeStatus.APPLIED for key in ("u1", "v1", "p1", "t1")})
+    course = create_course(change_set, applied)
+
+    assert get_unsettled_parts(change_set, course) == []
