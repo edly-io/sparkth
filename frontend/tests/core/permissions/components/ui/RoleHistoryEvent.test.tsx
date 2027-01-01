@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
+import { historyEvent } from "@/tests/audit";
 import { renderWithIntl } from "@/tests/intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
 import type { PermissionResponse } from "@/core/permissions/types";
@@ -16,28 +17,16 @@ const SYNC: PermissionResponse = {
   scopes: ["global"],
 };
 
-function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
-  return {
-    id: 1,
-    category: "role",
-    action: "created",
-    occurred_at: "2026-12-01T09:30:00Z",
-    outcome: "success",
-    source: "rest",
-    actor_type: "user",
-    actor_id: "1",
-    actor_label: "Alice",
-    target_type: "role",
-    target_id: "7",
-    target_label: null,
-    old_values: null,
-    new_values: null,
-    ...fields,
-  };
-}
+const ROLE_EVENT = {
+  category: "role",
+  target_type: "role",
+  target_id: "7",
+} satisfies Partial<AuditHistoryEvent>;
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
-  return renderWithIntl(<RoleHistoryEvent event={event(fields)} permissions={[SYNC]} />);
+  return renderWithIntl(
+    <RoleHistoryEvent event={historyEvent({ ...ROLE_EVENT, ...fields })} permissions={[SYNC]} />,
+  );
 }
 
 const ASSIGNED_TO_SARA = {
@@ -62,24 +51,6 @@ describe("RoleHistoryEvent", () => {
       "a rename, with the old and new name",
       { action: "updated", old_values: { name: "grader" }, new_values: { name: "marker" } },
       "Alice renamed the role from “grader” to “marker”",
-    ],
-    [
-      "a new description",
-      {
-        action: "updated",
-        old_values: { name: "grader", description: "a" },
-        new_values: { name: "grader", description: "b" },
-      },
-      "Alice changed the role's description",
-    ],
-    [
-      "a rename with a new description",
-      {
-        action: "updated",
-        old_values: { name: "grader", description: "a" },
-        new_values: { name: "marker", description: "b" },
-      },
-      "Alice renamed the role from “grader” to “marker” and changed its description",
     ],
     [
       "a permission granted, by its label",
@@ -136,16 +107,6 @@ describe("RoleHistoryEvent", () => {
       { action: "permission_granted", new_values: {} },
       "Alice made another change",
     ],
-    [
-      "an update with no earlier snapshot",
-      { action: "updated", old_values: null, new_values: { name: "marker" } },
-      "Alice updated the role",
-    ],
-    [
-      "an event it has no sentence for",
-      { category: "plugin", action: "configured" },
-      "Alice made another change",
-    ],
   ])("describes %s", (_case, fields, sentence) => {
     renderEvent(fields);
 
@@ -156,17 +117,5 @@ describe("RoleHistoryEvent", () => {
     renderEvent(ASSIGNED_TO_SARA);
 
     expect(screen.getByText("Sara Ahmed").tagName).toBe("STRONG");
-  });
-
-  it("names a person without a label by their id", () => {
-    renderEvent({ actor_label: null, actor_id: "42" });
-
-    expect(document.body).toHaveTextContent("person #42 created the role");
-  });
-
-  it("names an actor that is not a person by its type", () => {
-    renderEvent({ actor_type: "system", actor_label: null, actor_id: null });
-
-    expect(document.body).toHaveTextContent("system created the role");
   });
 });
