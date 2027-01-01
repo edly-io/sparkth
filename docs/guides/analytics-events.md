@@ -81,8 +81,8 @@ A payload describes what happened. It never holds anything that a person or an A
 
 Names that Sparkth itself chooses are fine, such as the name of a tool, a provider or a model.
 
-**Warning:** the schema rejects a field it does not know, but it cannot tell that a field holds private text. Check
-every `str` field yourself.
+!!! warning "The schema does not catch private text"
+    It rejects a field that it does not know, but it cannot tell what a field holds. Check every `str` field yourself.
 
 ## Add an event
 
