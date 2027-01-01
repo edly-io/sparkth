@@ -1060,9 +1060,9 @@ export interface paths {
          * List Role Assignments
          * @description List the active role assignments of one page of users.
          *
-         *     Role grants come from three sources: granted by a user, by the system or by a group. Each user's grants
-         *     come together: grants by users are listed first, then grants by groups, then grants by the system. Only
-         *     the assignments of roles the caller may read are listed.
+         *     Role assignments come from three sources: assigned by a user, by the system or by a group. Each user's assignments
+         *     come together: those by users are listed first, then those by groups, then those by the system. Only the assignments
+         *     of roles the caller may read are listed.
          *
          *     Returns:
          *         The assignments of the users on the page, and the total number of users. A page past the last one
@@ -1152,7 +1152,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Group
-         * @description Delete a group with its memberships, role assignments and scoped grants. Returns 204 No Content.
+         * @description Delete a group with its memberships, its role assignments and those scoped to it. Returns 204 No Content.
          */
         delete: operations["delete_group_api_v1_permissions_groups__group_id__delete"];
         options?: never;
@@ -1211,7 +1211,7 @@ export interface paths {
          * List Group Roles
          * @description List a page of the roles a group holds, oldest first.
          *
-         *     Returns each assignment's role, scope and grant time.
+         *     Returns each assignment's role, scope and assignment time.
          */
         get: operations["list_group_roles_api_v1_permissions_groups__group_id__roles_get"];
         put?: never;
@@ -1296,7 +1296,7 @@ export interface paths {
         };
         /**
          * List Group Role Assignments
-         * @description List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time.
+         * @description List a page of the groups holding a role, by assignment id. Returns each group's scope and assignment time.
          */
         get: operations["list_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_get"];
         put?: never;
@@ -1333,7 +1333,7 @@ export interface paths {
         };
         /**
          * List User Role Assignments
-         * @description List a page of the users holding a role, by assignment id. Returns each user's scope and grant time.
+         * @description List a page of the users holding a role, by assignment id. Returns each user's scope and assignment time.
          */
         get: operations["list_user_role_assignments_api_v1_permissions_roles__role_id__assignments_users_get"];
         put?: never;

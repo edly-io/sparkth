@@ -29,9 +29,9 @@ async def list_role_assignments(
 ) -> RoleAssignmentListResponse:
     """List the active role assignments of one page of users.
 
-    Role grants come from three sources: granted by a user, by the system or by a group. Each user's grants
-    come together: grants by users are listed first, then grants by groups, then grants by the system. Only
-    the assignments of roles the caller may read are listed.
+    Role assignments come from three sources: assigned by a user, by the system or by a group. Each user's assignments
+    come together: those by users are listed first, then those by groups, then those by the system. Only the assignments
+    of roles the caller may read are listed.
 
     Returns:
         The assignments of the users on the page, and the total number of users. A page past the last one
