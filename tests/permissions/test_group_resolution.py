@@ -1,4 +1,4 @@
-"""Tests for permission checks that resolve grants made to groups the user belongs to.
+"""Tests for permission checks that resolve role assignments made to groups the user belongs to.
 
 Authored with LLM (Claude) assistance."""
 
@@ -9,7 +9,7 @@ from sparkth.lib.permissions.scopes import GLOBAL, WHITELIST, PermissionScope
 from sparkth.lib.testing import assign_through_group, make_role, make_user
 
 
-async def test_can_allows_via_group_grant(session: AsyncSession) -> None:
+async def test_can_allows_via_group_assignment(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "grader", ["assignment.grade"])
     await assign_through_group(session, user, role, GLOBAL.name, None)
@@ -24,14 +24,14 @@ async def test_can_denies_non_member(session: AsyncSession) -> None:
     assert await can(outsider, Permission("assignment.grade"), GLOBAL, None, session) is False
 
 
-async def test_group_grant_cascades_from_global_to_whitelist(session: AsyncSession) -> None:
+async def test_group_assignment_cascades_from_global_to_whitelist(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "admin", ["email.whitelist.read"])
     await assign_through_group(session, user, role, GLOBAL.name, None)
     assert await can(user, EMAIL_WHITELIST_READ, WHITELIST, None, session) is True
 
 
-async def test_group_grant_at_child_does_not_satisfy_parent_check(session: AsyncSession) -> None:
+async def test_group_assignment_at_child_does_not_satisfy_parent_check(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "wl", ["email.whitelist.read"])
     await assign_through_group(session, user, role, WHITELIST.name, None)

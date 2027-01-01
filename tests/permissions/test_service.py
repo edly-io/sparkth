@@ -182,7 +182,7 @@ async def test_assign_role_refuses_a_role_with_a_permission_that_is_no_longer_re
 
 async def test_assign_role_allows_objectless_whitelist_scope(session: AsyncSession) -> None:
     # The former ck_role_assignment_scope CHECK forbade (non-global, NULL); it has been dropped,
-    # and the whitelist scope is objectless, so a (whitelist, NULL) grant is valid.
+    # and the whitelist scope is objectless, so a (whitelist, NULL) assignment is valid.
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "wl", ["email.whitelist.read"])
