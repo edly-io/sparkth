@@ -34,7 +34,7 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, StreamedTurn
 from sparkth.plugins.compose.config import get_compose_settings
-from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
+from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT, STEP_NOT_FINISHED_NOTICE
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
@@ -131,6 +131,26 @@ def _get_stored_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, s
         The name and status of each call.
     """
     return [{"name": call["name"], "status": _get_tool_call_status(call.get("failure"))} for call in tool_calls]
+
+
+def _get_reply_text(text: str, tool_calls: list[dict[str, str]], stopped: bool) -> str:
+    """Get the text a turn's reply shows: a notice when the turn ends with no text after a step failed.
+
+    An approved call runs without the model, so when it fails nothing writes a reply. An empty reply would show as an
+    empty message, with no word of what happened.
+
+    Args:
+        text: The text the turn streamed.
+        tool_calls: The turn's tool calls, as stored.
+        stopped: Whether the author stopped the turn.
+
+    Returns:
+        The text, or the notice that the step could not be finished.
+    """
+    failed = any(call["status"] == ToolExecutionStatus.FAILED for call in tool_calls)
+    if text.strip() or stopped or not failed:
+        return text
+    return _(STEP_NOT_FINISHED_NOTICE)
 
 
 @dataclass(frozen=True)
@@ -616,6 +636,7 @@ class ComposeStreamProcessor:
         """
         tool_calls = _get_stored_tool_calls(completed_tool_calls)
         stopped = stopped_at is not None
+        full_response = _get_reply_text(full_response, tool_calls, stopped)
         metadata = _agent_reply_metadata(
             tool_calls,
             agents,
