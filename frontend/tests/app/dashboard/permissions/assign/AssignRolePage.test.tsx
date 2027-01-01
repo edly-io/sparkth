@@ -681,7 +681,7 @@ describe("AssignRolePage", () => {
     );
   });
 
-  it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"])(
+  it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"] as const)(
     "shows the no-access page to someone without %s",
     async (permission) => {
       answerPermissionChecks([permission]);

@@ -387,7 +387,7 @@ describe("GroupPage", () => {
   it.each([
     ["may not add members", "group.member.add"],
     ["may not find users", "user.read"],
-  ])("offers no Add members to someone who %s", async (_case, permission) => {
+  ] as const)("offers no Add members to someone who %s", async (_case, permission) => {
     answerPermissionChecks([permission]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
@@ -504,7 +504,7 @@ describe("GroupPage", () => {
   it.each([
     ["may not assign roles", "role.assign"],
     ["may not find users", "user.read"],
-  ])("offers no Assign role to someone who %s", async (_case, permission) => {
+  ] as const)("offers no Assign role to someone who %s", async (_case, permission) => {
     answerPermissionChecks([permission]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
