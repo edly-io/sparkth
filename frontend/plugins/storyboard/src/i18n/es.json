@@ -99,6 +99,21 @@
       "assignmentType": "{name}: {weight}% de la calificación",
       "dropLowest": "{count, plural, one {Descarta la puntuación más baja} other {Descarta las {count} puntuaciones más bajas}}",
       "cutoff": "{label}: {minimum}% o más"
+    },
+    "summary": {
+      "title": "Curso",
+      "destination": "Se crea en {lms}",
+      "run": "Edición {run}",
+      "modules": "{count, plural, one {# módulo} other {# módulos}}",
+      "progress": "{written} de {count} módulos escritos",
+      "questionsTitle": "Sparkth necesita tus respuestas para continuar",
+      "reviewTitle": "Para revisar más tarde",
+      "courseGroup": "Ajustes del curso y material inicial",
+      "moduleGroup": "Módulo {number}: {title}",
+      "moduleGroupUntitled": "Módulo {number}",
+      "stale": "Los guiones gráficos cambiaron mientras se creaba el curso. Los módulos escritos hasta ahora están en Studio.",
+      "loading": "Cargando el curso…",
+      "failed": "No se pudo cargar el curso."
     }
   }
 }

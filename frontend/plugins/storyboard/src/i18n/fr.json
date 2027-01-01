@@ -99,6 +99,21 @@
       "assignmentType": "{name} : {weight} % de la note",
       "dropLowest": "{count, plural, one {Ignore la note la plus basse} other {Ignore les {count} notes les plus basses}}",
       "cutoff": "{label} : {minimum} % ou plus"
+    },
+    "summary": {
+      "title": "Cours",
+      "destination": "Se crée dans {lms}",
+      "run": "Session {run}",
+      "modules": "{count, plural, one {# module} other {# modules}}",
+      "progress": "{written} modules sur {count} rédigés",
+      "questionsTitle": "Sparkth a besoin de vos réponses pour continuer",
+      "reviewTitle": "À vérifier plus tard",
+      "courseGroup": "Paramètres du cours et pages d'introduction",
+      "moduleGroup": "Module {number} : {title}",
+      "moduleGroupUntitled": "Module {number}",
+      "stale": "Les storyboards ont changé pendant la création du cours. Les modules rédigés jusqu'ici sont dans Studio.",
+      "loading": "Chargement du cours…",
+      "failed": "Le cours n'a pas pu être chargé."
     }
   }
 }

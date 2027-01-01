@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { PROPOSED_CALL_VIEWS } from "@/plugins/compose/lib";
-import CoursePreview from "@/plugins/storyboard/src/components/ui/CoursePreview";
+import CourseSummary from "@/plugins/storyboard/src/components/ui/CourseSummary";
 import "@/plugins/storyboard/src/index";
 
 describe("storyboard's proposed-call view", () => {
@@ -19,11 +19,11 @@ describe("storyboard's proposed-call view", () => {
     expect(view.answersForItself).toBeFalsy();
   });
 
-  it("loads the course preview", async () => {
+  it("storyboard_create_course loads the course summary", async () => {
     const view = PROPOSED_CALL_VIEWS.get("storyboard")![0];
 
     const { default: Loaded } = await view.load();
 
-    expect(Loaded).toBe(CoursePreview);
+    expect(Loaded).toBe(CourseSummary);
   });
 });

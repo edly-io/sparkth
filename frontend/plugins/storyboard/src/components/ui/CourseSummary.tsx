@@ -1,0 +1,204 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+
+import { useAuth } from "@/lib/auth/hooks";
+import { Card } from "@/lib/components/ui/Card";
+import type { ProposedCallViewProps } from "@/plugins/compose/lib";
+import { getChangeSet } from "@/plugins/storyboard/src/client";
+import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
+
+type ReviewGroup = ChangeSetPreview["review_groups"][number];
+type Status = ChangeSetPreview["status"];
+type LoadState =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "loaded"; summary: ChangeSetPreview };
+
+/** How often the course is loaded again while the approved course is built. */
+const POLL_EVERY_MS = 5_000;
+
+/** The statuses in which the course may still change, so that it is loaded again while the author waits. */
+const CHANGING_STATUSES: Status[] = ["proposed", "building"];
+
+/** The statuses in which the course has been, or is being, written to the LMS. */
+const WRITTEN_STATUSES: Status[] = ["building", "applied", "partly_applied", "stale"];
+
+/** The statuses in which the review-later flags are final and listed for the author. */
+const REVIEWED_STATUSES: Status[] = ["applied", "partly_applied"];
+
+/**
+ * The course a change set builds, as its card shows it.
+ *
+ * Loads the change set once. While `follow` is set it loads it again every few seconds, until the
+ * course is no longer changing. A failed load is shown only when nothing was loaded before; later
+ * failures keep what is shown and are tried again.
+ */
+function useCourseSummary(changeSetId: number | null, follow: boolean): LoadState {
+  const { token } = useAuth();
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+
+  useEffect(() => {
+    if (!token || changeSetId === null) return;
+    let current = true;
+    let loaded = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      const again = (wanted: boolean) => {
+        if (current && follow && wanted) timer = setTimeout(load, POLL_EVERY_MS);
+      };
+      getChangeSet(token, changeSetId).then(
+        (summary) => {
+          if (!current) return;
+          loaded = true;
+          setState({ status: "loaded", summary });
+          again(CHANGING_STATUSES.includes(summary.status));
+        },
+        () => {
+          if (!current) return;
+          setState((previous) => (loaded ? previous : { status: "failed" }));
+          again(loaded);
+        },
+      );
+    };
+    load();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [token, changeSetId, follow]);
+
+  return state;
+}
+
+/** A titled part of the card. */
+function SummarySection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** The critical questions the author must answer before the build goes on. */
+function QuestionsView({ questions }: { questions: ChangeSetPreview["questions"] }) {
+  const t = useTranslations("storyboard.summary");
+  return (
+    <SummarySection title={t("questionsTitle")}>
+      <ul className="list-disc space-y-1 pl-5 text-sm">
+        {questions.map((question, index) => (
+          <li key={index}>{question.message}</li>
+        ))}
+      </ul>
+    </SummarySection>
+  );
+}
+
+/** One group of review-later flags: the course settings, or one module, with each flag's unit and message. */
+function ReviewGroupView({ group }: { group: ReviewGroup }) {
+  const t = useTranslations("storyboard.summary");
+  let heading = t("courseGroup");
+  if (group.module !== null) {
+    heading = group.title
+      ? t("moduleGroup", { number: group.module, title: group.title })
+      : t("moduleGroupUntitled", { number: group.module });
+  }
+  return (
+    <div role="group" aria-label={heading} className="space-y-1">
+      <h4 className="text-xs font-medium text-neutral-500 dark:text-neutral-400">{heading}</h4>
+      <ul className="list-disc space-y-1 pl-5 text-sm">
+        {group.items.map((item, index) => (
+          <li key={index}>
+            {item.unit && <span className="font-medium">{item.unit} </span>}
+            <span>{item.message}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The review-later flags, grouped by the course settings and each module. */
+function ReviewView({ groups }: { groups: ReviewGroup[] }) {
+  const t = useTranslations("storyboard.summary");
+  return (
+    <SummarySection title={t("reviewTitle")}>
+      <div className="space-y-3">
+        {groups.map((group, index) => (
+          <ReviewGroupView key={index} group={group} />
+        ))}
+      </div>
+    </SummarySection>
+  );
+}
+
+/** The loaded course: its title, destination, run and modules, then the questions and the review-later flags. */
+function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
+  const t = useTranslations("storyboard.summary");
+  const written = WRITTEN_STATUSES.includes(summary.status);
+  const reviewed = REVIEWED_STATUSES.includes(summary.status) && summary.review_groups.length > 0;
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        {summary.course_title && <h3 className="text-lg font-semibold">{summary.course_title}</h3>}
+        <p className="text-sm">{t("destination", { lms: summary.destination_lms })}</p>
+        {summary.course_run && <p className="text-sm">{t("run", { run: summary.course_run })}</p>}
+        <p className="text-sm">{t("modules", { count: summary.module_count })}</p>
+        {written && (
+          <p className="text-sm">
+            {t("progress", { written: summary.modules_written, count: summary.module_count })}
+          </p>
+        )}
+      </div>
+      {summary.status === "stale" && (
+        <p role="status" className="text-sm text-warning-700 dark:text-warning-300">
+          {t("stale")}
+        </p>
+      )}
+      {summary.questions.length > 0 && <QuestionsView questions={summary.questions} />}
+      {reviewed && <ReviewView groups={summary.review_groups} />}
+    </div>
+  );
+}
+
+/**
+ * A card that summarises the course a proposed change set builds: what the author approves, how far the
+ * build has got, what the author must answer and what to review once the course is built.
+ *
+ * Shows the course title, the LMS, the run, the number of modules and, once the course is being written,
+ * how many modules are written. Shows the critical questions whenever there are any, and the review-later
+ * flags grouped by module once the course is applied. Never shows the outline or the instructions.
+ * - While the author's approval is answered and the course is being built, it loads the course again every
+ *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.
+ * - While the change set loads it says so; when it cannot be loaded, or the call names no change set, it says
+ *   the course couldn't be loaded.
+ */
+export default function CourseSummary({ args, options, answer }: ProposedCallViewProps) {
+  const t = useTranslations("storyboard.summary");
+  const changeSetId = typeof args.change_set_id === "number" ? args.change_set_id : null;
+  const approved = answer !== undefined && answer === options[0];
+  const state = useCourseSummary(changeSetId, approved);
+
+  const failed = changeSetId === null || state.status === "failed";
+  return (
+    <Card variant="outlined" className="my-3 space-y-3 p-4">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+        {t("title")}
+      </h2>
+      {failed ? (
+        <p role="alert" className="text-sm text-error-600 dark:text-error-400">
+          {t("failed")}
+        </p>
+      ) : state.status === "loading" ? (
+        <p role="status" className="text-sm text-neutral-500 dark:text-neutral-400">
+          {t("loading")}
+        </p>
+      ) : (
+        <SummaryBody summary={state.summary} />
+      )}
+    </Card>
+  );
+}

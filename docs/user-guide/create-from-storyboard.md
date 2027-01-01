@@ -1,9 +1,10 @@
 # Create a course from a storyboard
 
 A storyboard is a Google Doc that describes a course: its sections, text, problems and settings. Sparkth can build
-that course in your LMS with the storyboard's words copied exactly, without rewriting them. You see a preview and
-approve it before anything is created. This page covers attaching storyboards, asking for the course, reading the
-preview and finding the new course in your LMS.
+that course in your LMS with the storyboard's words copied exactly, without rewriting them. You check a short summary
+of the course and approve it before anything is created. This page covers attaching storyboards, asking for the
+course, checking and approving it, answering Sparkth's questions, reviewing the flagged items and finding the new
+course in your LMS.
 
 ## Before you start
 
@@ -41,37 +42,57 @@ with: ![The picker listing a link and an error](../img/user-guide/storyboard-att
 Sparkth builds a course only in the LMS you name. When that LMS cannot build from a storyboard, Compose tells you which
 ones can, and builds nothing until you choose one.
 
-## Read the preview
+## Check the course
 
-Before it creates anything, Compose shows a **Course preview** card. It builds the course in the LMS you named and
-shows what the course will hold:
+Before it creates anything, Compose shows a **Course** card. It shows what you approve:
 
-- **Outline**: the sections, subsections and units with the text of each, the videos, and the problems with their
-  answers, hints and feedback.
-- **Course settings** and **Grading**: the dates, the pacing and the grades, each followed by the words of your
-  storyboard it was read from, so you can check it.
-- **Read as instructions to Sparkth**: the parts of your storyboard that Sparkth took as instructions to itself, such
-  as "reuse the intro", and did not put in the course.
-- **Flags to review**: what you must settle, such as a missing answer, an unclear date or an activity the LMS cannot
-  build. Each flag is marked **Missing**, **Ambiguous**, **Unsupported**, **Conflict** or **Destructive**.
-- **Left out of the course**: the parts a flag keeps out of the course for now.
+- The name of the course.
+- The LMS that builds it, as "Builds in Open edX".
+- The run, as "Run 2027_T1". A run is one offering of the course. The card leaves the run out when you have not given
+  one.
+- The number of modules. A module is one part of the course, and it becomes one section in Studio.
 
-<!-- TODO(screenshot): docs/img/user-guide/storyboard-preview.png. Capture the Course preview card for a small sample
-storyboard, showing the outline, a problem with its answers, the course settings and at least one flag. Then replace
-this comment with: ![The course preview card](../img/user-guide/storyboard-preview.png) -->
+The card does not list the sections, the text or the problems. Sparkth writes them module by module after you approve
+the course, and keeps the storyboard's words exactly.
+
+<!-- TODO(screenshot): docs/img/user-guide/storyboard-course-card.png. Capture the Course card for a small sample
+storyboard, showing the course name, the LMS, the run and the number of modules. Then replace this comment with:
+![The course card](../img/user-guide/storyboard-course-card.png) -->
 
 ## Approve the course
 
-1. Check the preview, including every flag.
+1. Check the course card.
 2. Click **Confirm** to create the course, or **Cancel** to stop. Nothing is created when you cancel.
 
-Once the course is created, Compose's reply gives you the course's key and its link in Studio, and names the parts that
-were not created, were changed in Studio or could not be verified. Open the conversation again, and the preview shows
-how each part stands.
+After you click **Confirm**, Sparkth writes the course one module at a time. The card shows how far it has got, for
+example "2 of 3 modules written", and updates by itself until the course is built.
 
-If you edit a storyboard after the preview was made, Sparkth does not create the course from the older version, even
-after you click **Confirm**. Compose tells you the storyboard changed since the check. Ask it to plan the course again
-to see a new preview.
+Once the course is built, Compose's reply gives you the course's key and its link in Studio, and names the parts that
+were not created, were changed in Studio or could not be verified.
+
+If you edit a storyboard after the course card was made, Sparkth does not create the course from the older version,
+even after you click **Confirm**. Compose tells you the storyboard changed since the check. Ask it to plan the course
+again to see a new card.
+
+## Answer Sparkth's questions
+
+Sparkth stops and waits only for a question whose answer changes what learners get and that it cannot settle itself.
+It lists every other doubt for you to review after the course is built.
+
+1. Read the questions under **Sparkth needs your answers to go on** on the course card. Compose asks them in the chat
+   too.
+2. Answer them in a message in Compose.
+
+Sparkth goes on with the course once you have answered.
+
+## Review the flagged items
+
+When the course is built, the card adds **To review later**. It lists every item Sparkth built but wants you to check,
+such as a missing answer or an unclear date. The items are grouped under **Course settings and front matter** and
+**Module 1**, **Module 2** and so on, and each item names the unit it is about.
+
+1. Read each item under **To review later**.
+2. Open the course in Studio, and settle each item in the unit it names.
 
 ## Finish the course in Studio
 
@@ -82,9 +103,9 @@ Sparkth creates a new course run in Open edX. It is a draft that nothing has pub
 - Enrollment is by invitation only.
 
 1. Open the link Compose gives you. It opens the course in Studio, the Open edX place where you edit courses.
-2. Settle each flagged item, and add the parts the preview listed under **Left out of the course**.
-3. Check every part Compose's reply names. When you open the conversation again, the preview marks them
-   **Written, not verified**, **Created, differs from the plan** or **Failed**.
+2. Settle each item listed under **To review later**.
+3. Check every part Compose's reply names as not created, changed in Studio or not verified, and add the parts that
+   were not created.
 4. Publish the course in Studio when you are ready for learners.
 
 <!-- TODO(screenshot): docs/img/user-guide/storyboard-studio.png. Capture the new course's outline in Studio, showing
@@ -96,16 +117,12 @@ comments in a Google Doc.
 
 ## What you see
 
-The statuses of the parts show on the preview when you open the conversation again after the course is created.
-
 | Message or status                                                                                                      | What to do                                                                    |
 |------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | "Sparkth cannot read this link. It can read links from: Google Docs."                                                  | Paste a link from one of the sources listed.                                  |
 | "Connect Google Docs to attach this link."                                                                             | Connect Google Drive in [Resources](resources.md#connect-your-drive).         |
 | "Sparkth cannot read this link from Google Docs. Check that you have access to it."                                    | Open the link in your browser, and ask the owner to share it with you.        |
 | "This link is not a Google Docs file, so Sparkth cannot read it. Save a copy as Google Docs, then paste the new link." | Open the file in Google Docs, save a copy as a Google Doc and paste its link. |
-| "The preview couldn't be loaded."                                                                                      | Ask Compose to plan the course again.                                         |
-| **Created**                                                                                                            | Nothing: the part is in the course as planned.                                |
-| **Created, differs from the plan**                                                                                     | Check the part in Studio, and correct it there.                               |
-| **Written, not verified**                                                                                              | Check the part in Studio.                                                     |
-| **Failed**                                                                                                             | Add the part in Studio.                                                       |
+| "The course couldn't be loaded."                                                                                       | Ask Compose to plan the course again.                                         |
+| "Sparkth needs your answers to go on"                                                                                  | Answer the questions listed under it in Compose.                              |
+| "The storyboards changed while the course was built. The modules written so far are in Studio."                        | Open the course in Studio to see the modules written. Plan the course again.  |

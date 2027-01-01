@@ -99,6 +99,21 @@
       "assignmentType": "{name}: {weight}% of the grade",
       "dropLowest": "{count, plural, one {Drops the lowest score} other {Drops the lowest {count} scores}}",
       "cutoff": "{label}: {minimum}% or more"
+    },
+    "summary": {
+      "title": "Course",
+      "destination": "Builds in {lms}",
+      "run": "Run {run}",
+      "modules": "{count, plural, one {# module} other {# modules}}",
+      "progress": "{written} of {count} modules written",
+      "questionsTitle": "Sparkth needs your answers to go on",
+      "reviewTitle": "To review later",
+      "courseGroup": "Course settings and front matter",
+      "moduleGroup": "Module {number}: {title}",
+      "moduleGroupUntitled": "Module {number}",
+      "stale": "The storyboards changed while the course was built. The modules written so far are in Studio.",
+      "loading": "Loading the course…",
+      "failed": "The course couldn't be loaded."
     }
   }
 }

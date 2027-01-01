@@ -1,0 +1,364 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+
+import { renderWithIntl } from "@/lib/testing/intl";
+import CourseSummary from "@/plugins/storyboard/src/components/ui/CourseSummary";
+import { getChangeSet } from "@/plugins/storyboard/src/client";
+import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
+import en from "@/plugins/storyboard/src/i18n/en.json";
+
+vi.mock("@/lib/auth/hooks", () => ({ useAuth: () => ({ token: "tok" }) }));
+vi.mock("@/plugins/storyboard/src/client", () => ({ getChangeSet: vi.fn() }));
+
+const OPTIONS = ["Confirm", "Cancel"];
+const POLL_EVERY_MS = 5_000;
+
+type Question = ChangeSetPreview["questions"][number];
+type ReviewItem = ChangeSetPreview["review_groups"][number]["items"][number];
+
+function createQuestion(message: string): Question {
+  return { kind: "missing", severity: "critical", message, references: [] };
+}
+
+function createItem(message: string, unit: string | null = null): ReviewItem {
+  return { unit, message };
+}
+
+function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPreview {
+  return {
+    id: 7,
+    kind: "create",
+    status: "proposed",
+    destination_lms: "Open edX",
+    course_key: null,
+    decisions: {},
+    block_statuses: {},
+    course_title: "Intro to Chess",
+    course_run: "2027_T1",
+    module_count: 3,
+    modules_written: 0,
+    questions: [],
+    review_groups: [],
+    outline: {
+      writer: "openedx",
+      storyboard_revisions: [],
+      sections: [
+        {
+          key: "s1",
+          title: { element_id: "2.1" },
+          subsections: [
+            {
+              key: "ss1",
+              title: { element_id: "2.2" },
+              units: [{ key: "u1", title: { element_id: "2.3" }, components: [] }],
+            },
+          ],
+        },
+      ],
+      flags: [],
+      instructions: [{ element_id: "5.1", instructs: "Keep the lessons in this order" }],
+      settings: { title: { element_id: "1.1" }, short_description: [], overview: [] },
+    },
+    element_texts: {
+      "2.1": "Opening moves",
+      "2.2": "Basics",
+      "2.3": "Pieces",
+      "5.1": "Please keep the lessons in this order",
+    },
+    changes: [],
+    flags: [],
+    ...overrides,
+  };
+}
+
+function renderSummary(answer?: string): ReturnType<typeof renderWithIntl> {
+  const view: ReactElement = (
+    <CourseSummary
+      args={{ change_set_id: 7 }}
+      interactive
+      options={OPTIONS}
+      answer={answer}
+      onAnswer={vi.fn()}
+    />
+  );
+  return renderWithIntl(view, en);
+}
+
+function reply(...summaries: ChangeSetPreview[]) {
+  const mocked = vi.mocked(getChangeSet);
+  summaries.forEach((summary, index) => {
+    if (index === summaries.length - 1) mocked.mockResolvedValue(summary);
+    else mocked.mockResolvedValueOnce(summary);
+  });
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+beforeEach(() => {
+  vi.mocked(getChangeSet).mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("CourseSummary", () => {
+  it("shows the course, LMS, run and module count and no section, unit or instruction", async () => {
+    reply(createSummary());
+    renderSummary();
+
+    expect(await screen.findByRole("heading", { name: "Intro to Chess" })).toBeInTheDocument();
+    expect(getChangeSet).toHaveBeenCalledWith("tok", 7);
+    expect(screen.getByText("Builds in Open edX")).toBeInTheDocument();
+    expect(screen.getByText("Run 2027_T1")).toBeInTheDocument();
+    expect(screen.getByText("3 modules")).toBeInTheDocument();
+    expect(screen.queryByText("Opening moves")).toBeNull();
+    expect(screen.queryByText("Basics")).toBeNull();
+    expect(screen.queryByText("Pieces")).toBeNull();
+    expect(screen.queryByText("Please keep the lessons in this order")).toBeNull();
+    expect(screen.queryByText("Keep the lessons in this order")).toBeNull();
+  });
+
+  it("leaves out the run when the course has none and says one module in the singular", async () => {
+    reply(createSummary({ course_run: null, module_count: 1 }));
+    renderSummary();
+
+    expect(await screen.findByText("1 module")).toBeInTheDocument();
+    expect(screen.queryByText(/^Run /)).toBeNull();
+  });
+
+  it("shows no progress before the course is built", async () => {
+    reply(createSummary());
+    renderSummary();
+
+    await screen.findByText("3 modules");
+    expect(screen.queryByText(/modules written/)).toBeNull();
+  });
+
+  it("shows how many modules are written while the course is built", async () => {
+    reply(createSummary({ status: "building", modules_written: 2 }));
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("2 of 3 modules written")).toBeInTheDocument();
+  });
+
+  it("shows the critical questions", async () => {
+    reply(
+      createSummary({
+        status: "building",
+        modules_written: 1,
+        questions: [
+          createQuestion("Which grading scheme applies?"),
+          createQuestion("Is the final exam graded?"),
+        ],
+      }),
+    );
+    renderSummary("Confirm");
+
+    const title = await screen.findByText("Sparkth needs your answers to go on");
+    expect(title).toBeInTheDocument();
+    expect(screen.getByText("Which grading scheme applies?")).toBeInTheDocument();
+    expect(screen.getByText("Is the final exam graded?")).toBeInTheDocument();
+  });
+
+  it("shows no questions title when there are no questions", async () => {
+    reply(createSummary({ status: "building", modules_written: 1 }));
+    renderSummary("Confirm");
+
+    await screen.findByText("1 of 3 modules written");
+    expect(screen.queryByText("Sparkth needs your answers to go on")).toBeNull();
+  });
+
+  it("lists the review-later flags by module once the course is built, naming each unit", async () => {
+    reply(
+      createSummary({
+        status: "applied",
+        modules_written: 3,
+        review_groups: [
+          { module: null, title: null, items: [createItem("No start date given")] },
+          {
+            module: 2,
+            title: "Openings",
+            items: [createItem("The answer is missing", "Fork puzzle"), createItem("No due date")],
+          },
+          { module: 3, title: null, items: [createItem("Video link is private", "Endgames")] },
+        ],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("To review later")).toBeInTheDocument();
+    const course = screen.getByRole("group", { name: "Course settings and front matter" });
+    expect(within(course).getByText("No start date given")).toBeInTheDocument();
+    const module = screen.getByRole("group", { name: "Module 2: Openings" });
+    const items = within(module).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByText("Fork puzzle")).toBeInTheDocument();
+    expect(within(items[0]).getByText("The answer is missing")).toBeInTheDocument();
+    expect(within(items[1]).getByText("No due date")).toBeInTheDocument();
+    const untitled = screen.getByRole("group", { name: "Module 3" });
+    expect(within(untitled).getByText("Endgames")).toBeInTheDocument();
+  });
+
+  it("lists the review-later flags of a partly applied course", async () => {
+    reply(
+      createSummary({
+        status: "partly_applied",
+        review_groups: [{ module: 1, title: "Start", items: [createItem("Unclear date")] }],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("Unclear date")).toBeInTheDocument();
+  });
+
+  it("does not list the review-later flags before the course is built", async () => {
+    reply(
+      createSummary({
+        status: "building",
+        modules_written: 1,
+        review_groups: [{ module: 1, title: "Start", items: [createItem("Unclear date")] }],
+      }),
+    );
+    renderSummary("Confirm");
+
+    await screen.findByText("1 of 3 modules written");
+    expect(screen.queryByText("To review later")).toBeNull();
+    expect(screen.queryByText("Unclear date")).toBeNull();
+  });
+
+  it("says the storyboards changed when the build went stale", async () => {
+    reply(createSummary({ status: "stale", modules_written: 1 }));
+    renderSummary("Confirm");
+
+    expect(
+      await screen.findByText(
+        "The storyboards changed while the course was built. The modules written so far are in Studio.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("polls while the approved course is built and stops once it is applied", async () => {
+    vi.useFakeTimers();
+    reply(
+      createSummary({ status: "building", modules_written: 1 }),
+      createSummary({ status: "building", modules_written: 2 }),
+      createSummary({ status: "applied", modules_written: 3 }),
+    );
+    renderSummary("Confirm");
+
+    await advance(0);
+    expect(screen.getByText("1 of 3 modules written")).toBeInTheDocument();
+    await advance(POLL_EVERY_MS);
+    expect(screen.getByText("2 of 3 modules written")).toBeInTheDocument();
+    await advance(POLL_EVERY_MS);
+    expect(screen.getByText("3 of 3 modules written")).toBeInTheDocument();
+    expect(getChangeSet).toHaveBeenCalledTimes(3);
+    await advance(POLL_EVERY_MS * 3);
+    expect(getChangeSet).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the last course it loaded and polls again when a poll fails", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getChangeSet)
+      .mockResolvedValueOnce(createSummary({ status: "building", modules_written: 1 }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(createSummary({ status: "applied", modules_written: 3 }));
+    renderSummary("Confirm");
+
+    await advance(0);
+    await advance(POLL_EVERY_MS);
+    expect(screen.getByText("1 of 3 modules written")).toBeInTheDocument();
+    expect(screen.queryByText("The course couldn't be loaded.")).toBeNull();
+    await advance(POLL_EVERY_MS);
+    expect(screen.getByText("3 of 3 modules written")).toBeInTheDocument();
+  });
+
+  it("never polls a proposal the author cancelled", async () => {
+    vi.useFakeTimers();
+    reply(createSummary({ status: "proposed" }));
+    renderSummary("Cancel");
+
+    await advance(0);
+    await advance(POLL_EVERY_MS * 3);
+
+    expect(getChangeSet).toHaveBeenCalledTimes(1);
+  });
+
+  it("never polls a proposal the author has not answered", async () => {
+    vi.useFakeTimers();
+    reply(createSummary({ status: "proposed" }));
+    renderSummary();
+
+    await advance(0);
+    await advance(POLL_EVERY_MS * 3);
+
+    expect(getChangeSet).toHaveBeenCalledTimes(1);
+  });
+
+  it("polls a proposal the author approved until the build starts", async () => {
+    vi.useFakeTimers();
+    reply(
+      createSummary({ status: "proposed" }),
+      createSummary({ status: "building", modules_written: 0 }),
+    );
+    renderSummary("Confirm");
+
+    await advance(0);
+    await advance(POLL_EVERY_MS);
+
+    expect(getChangeSet).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("0 of 3 modules written")).toBeInTheDocument();
+  });
+
+  it("loads an old change set and shows its module count", async () => {
+    reply(
+      createSummary({
+        status: "applied",
+        course_title: "Old course",
+        course_run: null,
+        module_count: 4,
+        modules_written: 4,
+        questions: [],
+        review_groups: [],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByRole("heading", { name: "Old course" })).toBeInTheDocument();
+    expect(screen.getByText("4 modules")).toBeInTheDocument();
+    expect(screen.getByText("4 of 4 modules written")).toBeInTheDocument();
+    expect(screen.queryByText("To review later")).toBeNull();
+  });
+
+  it("says it is loading the course until it arrives", async () => {
+    reply(createSummary());
+    renderSummary();
+
+    expect(screen.getByText("Loading the course…")).toBeInTheDocument();
+    await screen.findByText("3 modules");
+    expect(screen.queryByText("Loading the course…")).toBeNull();
+  });
+
+  it("says the course couldn't be loaded when the request fails", async () => {
+    vi.mocked(getChangeSet).mockRejectedValue(new Error("boom"));
+    renderSummary();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The course couldn't be loaded.");
+  });
+
+  it("says the course couldn't be loaded when the call names no change set", () => {
+    renderWithIntl(
+      <CourseSummary args={{}} interactive options={OPTIONS} onAnswer={vi.fn()} />,
+      en,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The course couldn't be loaded.");
+    expect(getChangeSet).not.toHaveBeenCalled();
+  });
+});
