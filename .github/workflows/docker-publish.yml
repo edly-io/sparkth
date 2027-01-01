@@ -42,8 +42,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
 
-      # A version tag reuses the release branch's image when it is built from the tagged commit.
-      - name: Point the version tag at the release branch's image
+      # PROD must run the image of the release branch, not a rebuild of the same commit.
+      - name: Reuse the release branch's image for a release tag
         id: reuse
         if: github.ref_type == 'tag'
         shell: bash
@@ -51,21 +51,32 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           repo="$REGISTRY/$IMAGE_NAME"
-          source="release-${GITHUB_REF_NAME#v}"
-          built=""
-          if digest=$(docker buildx imagetools inspect "$repo:$source" --format '{{json .Manifest}}' | jq -r .digest); then
-            docker pull --quiet "$repo@$digest"
-            built=$(docker image inspect "$repo@$digest" \
-              --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
-          fi
-          if [[ "$built" != "$GITHUB_SHA" ]]; then
-            echo "### Building a new image for \`$GITHUB_REF_NAME\`: no readable \`$source\` image is built from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          version="${GITHUB_REF_NAME#v}"
+          source="release-$version"
+          # A failed lookup fails the step here, so it never reads as "no branch".
+          head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/heads/release/$version" | cut -f1)
+          if [[ -z "$head" ]]; then
+            echo "::notice::No release/$version branch on ${GITHUB_REPOSITORY}; building the image for $GITHUB_REF_NAME"
             exit 0
           fi
+          if ! digest=$(docker buildx imagetools inspect "$repo:$source" --format '{{json .Manifest}}' | jq -r .digest) \
+            || [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Can't read the $source image on $repo, which must be built from $GITHUB_SHA; wait for the build of release/$version, then re-run this job"
+            exit 1
+          fi
+          docker pull --quiet "$repo@$digest"
+          revision=$(docker image inspect "$repo@$digest" \
+            --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          if [[ "$revision" != "$GITHUB_SHA" ]]; then
+            echo "::error::The $source image is built from $revision, but $GITHUB_REF_NAME is at $GITHUB_SHA; wait for the build of release/$version, then re-run this job"
+            exit 1
+          fi
           # Every tag a build would push, which includes `latest`.
-          tags=()
-          while read -r tag; do tags+=(--tag "$tag"); done <<< "$TAGS"
-          docker buildx imagetools create "${tags[@]}" "$repo@$digest"
+          tag_args=()
+          while read -r tag; do
+            tag_args+=(--tag "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" "$repo@$digest"
           echo "reused=true" >> "$GITHUB_OUTPUT"
           echo "### Reused \`$source\` (\`$repo@$digest\`) for \`$GITHUB_REF_NAME\`" >> "$GITHUB_STEP_SUMMARY"
 
