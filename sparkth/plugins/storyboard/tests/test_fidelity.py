@@ -37,6 +37,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     get_first_unit,
     get_open_response_data,
 )
+from sparkth.plugins.storyboard.types import ChunkScope
 
 _ALL_KINDS = frozenset(ProblemKind)
 _NUMERICAL_RANGE = re.compile(r"[\[(](?P<low>.+),(?P<high>.+)[\])]")
@@ -74,10 +75,11 @@ def _get_report(
     storyboards: Sequence[Storyboard] | None = None,
     kinds: frozenset[ProblemKind] = _ALL_KINDS,
     writer: CourseWriter | None = None,
+    scope: ChunkScope | None = None,
 ) -> FidelityReport:
     outline = create_outline(data)
     storyboards = [create_storyboard(*extra)] if storyboards is None else storyboards
-    return get_fidelity_report(outline, storyboards, writer or _create_writer(kinds))
+    return get_fidelity_report(outline, storyboards, writer or _create_writer(kinds), scope)
 
 
 def _create_storyboard_dating(text: str) -> Storyboard:
@@ -2777,10 +2779,135 @@ def test_the_context_checks_every_top_level_element_of_every_storyboard() -> Non
     first = create_storyboard(create_element("12.7", "One", children=(create_element("12.8", "Nested"),)))
     second = Storyboard(13, "More", "rev-1", (create_element("13.1", "Two"),))
 
-    context = _create_context(create_outline(), [first, second], _create_writer())
+    context = _create_context(create_outline(), [first, second], _create_writer(), None)
 
     assert context.checked_elements == (*first.elements, *second.elements)
     assert "12.8" not in [element.id for element in context.checked_elements]
+
+
+# --- a check scoped to a chunk -------------------------------------------------------------------------------------
+
+_OUT_OF_CHUNK = "is not in this part of the storyboard"
+_CHUNK_IDS = ["12.2", "12.3", "12.4"]
+
+
+def _create_scope(extra: Sequence[StoryboardElement], own: Sequence[str], shared: Sequence[str] = ()) -> ChunkScope:
+    """Create the scope of a chunk that holds the elements of the plants storyboard named in `own` and `shared`."""
+    elements = {element.id: element for element in create_storyboard(*extra).elements}
+    return ChunkScope(tuple(elements[i] for i in own), tuple(elements[i] for i in shared))
+
+
+def _create_scoped_data(*content: Sequence[str]) -> dict[str, Any]:
+    """Create outline data of the chunk that holds 12.2 to 12.4, with one text component for each list of `content`."""
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [
+        _create_text_data(f"text-{number}", *(create_reference_data(i) for i in ids))
+        for number, ids in enumerate(content, 1)
+    ]
+    return data
+
+
+def test_a_scoped_check_needs_only_the_chunks_own_elements_accounted_for() -> None:
+    scoped = _get_report(_create_scoped_data([]), scope=_create_scope([], _CHUNK_IDS))
+    whole = _get_report(_create_scoped_data([]))
+
+    assert scoped == FidelityReport((), ())
+    assert whole.errors == ("Element 12.5 is not placed, read as an instruction, or flagged.",)
+
+
+def test_a_scoped_check_still_asks_for_an_own_element_nothing_accounts_for() -> None:
+    data = _create_scoped_data([])
+    del get_first_unit(data)["title"]
+    get_first_unit(data)["placeholder_title"] = "Light"
+
+    report = _get_report(data, scope=_create_scope([], _CHUNK_IDS))
+
+    assert report.errors == ("Element 12.4 is not placed, read as an instruction, or flagged.",)
+
+
+def test_a_node_placing_an_element_outside_its_chunk_is_refused() -> None:
+    message = (
+        "Element 12.5 is not in this part of the storyboard: place only its own elements, use a shared part only "
+        "for answers, feedback, hints and explanations, or cite the instruction that asks for its reuse."
+    )
+    data = _create_scoped_data(["12.5"])
+
+    refused = _get_report(data, scope=_create_scope([], _CHUNK_IDS))
+    allowed = _get_report(data, scope=_create_scope([], [*_CHUNK_IDS, "12.5"]))
+
+    assert refused.errors == (message,)
+    assert allowed == FidelityReport((), ())
+
+
+def test_an_out_of_chunk_placement_does_not_make_the_chunks_own_nodes_out_of_order() -> None:
+    data = _create_scoped_data(["12.6"], ["12.5"])
+
+    report = _get_report(data, scope=_create_scope([], [*_CHUNK_IDS, "12.5"]))
+
+    assert [error for error in report.errors if "before content placed earlier" in error] == []
+    assert len(report.errors) == 1
+    assert _OUT_OF_CHUNK in report.errors[0]
+
+
+def test_an_instruction_lets_a_node_place_an_element_of_another_part_and_it_is_flagged() -> None:
+    data = _create_scoped_data(["12.5"])
+    data["instructions"] = [{"element_id": "12.7", "instructs": "Reuse the sentence"}]
+    get_first_component(data)["instruction_id"] = "12.7"
+
+    report = _get_report(data, create_element("12.7", "Reuse."), scope=_create_scope([], _CHUNK_IDS))
+
+    assert report.errors == ()
+    assert [(flag.kind, flag.message, flag.kept_node_key) for flag in report.flags] == [
+        (
+            FlagKind.AMBIGUOUS,
+            "Element 12.5 is placed outside its part of the storyboard, as instruction 12.7 asks",
+            "text-1",
+        )
+    ]
+    assert [reference.element_id for reference in report.flags[0].references] == ["12.5", "12.7"]
+
+
+def test_a_problem_may_take_its_answer_and_feedback_from_a_shared_part() -> None:
+    elements = create_problem_elements()
+    own = [*_CHUNK_IDS, "12.7", "12.8", "12.9"]
+    data = _create_scoped_data()
+    get_first_unit(data)["components"] = [create_problem_data()]
+
+    shared = _get_report(data, *elements, scope=_create_scope(elements, own, ["12.10", "12.11", "12.14", "12.15"]))
+    unshared = _get_report(data, *elements, scope=_create_scope(elements, own))
+
+    assert shared == FidelityReport((), ())
+    assert len([error for error in unshared.errors if _OUT_OF_CHUNK in error]) == 4
+
+
+def test_a_shared_part_is_never_placed_as_content() -> None:
+    data = _create_scoped_data(["12.5"])
+
+    shared = _get_report(data, scope=_create_scope([], _CHUNK_IDS, ["12.5"]))
+    own = _get_report(data, scope=_create_scope([], [*_CHUNK_IDS, "12.5"]))
+
+    assert len(shared.errors) == 1
+    assert "Element 12.5 " + _OUT_OF_CHUNK in shared.errors[0]
+    assert own == FidelityReport((), ())
+
+
+def test_the_course_settings_may_place_text_outside_the_chunk() -> None:
+    data = _create_scoped_data([])
+    data["settings"]["overview"] = [create_reference_data("12.5")]
+    scope = _create_scope([], _CHUNK_IDS)
+
+    settings = _get_report(data, scope=scope)
+    node = _get_report(_create_scoped_data(["12.5"]), scope=scope)
+
+    assert settings == FidelityReport((), ())
+    assert len(node.errors) == 1
+    assert _OUT_OF_CHUNK in node.errors[0]
+
+
+def test_without_a_scope_the_check_covers_every_element_as_before() -> None:
+    report = _get_report(None, create_element("12.7", "Left out."))
+
+    assert report.errors == ("Element 12.7 is not placed, read as an instruction, or flagged.",)
 
 
 # --- referenced element ids ----------------------------------------------------------------------------------------

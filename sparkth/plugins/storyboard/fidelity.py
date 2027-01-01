@@ -73,6 +73,7 @@ from sparkth.plugins.storyboard.rendering import (
     get_video_url_or_none,
     is_web_link,
 )
+from sparkth.plugins.storyboard.types import ChunkScope
 
 logger = get_logger(__name__)
 
@@ -120,7 +121,10 @@ class _Context:
     Attributes:
         outline: The outline being checked.
         storyboards: The storyboards the outline was written from, in attachment order.
-        checked_elements: The top-level elements of every storyboard, which each must be accounted for.
+        checked_elements: The top-level elements that each must be accounted for: those of every storyboard, or the
+            chunk's own when the check is scoped.
+        own_element_ids: The ids of the chunk's own elements and what they hold, or None when the check is not scoped.
+        shared_element_ids: The ids of the shared parts' elements and what they hold, or nothing when not scoped.
         elements: Every storyboard element by id.
         positions: Each element's place in reading order, as its document's rank and its index in the document.
         placements: Every reference that puts storyboard text into the course, in outline order.
@@ -131,6 +135,8 @@ class _Context:
     outline: CourseOutline
     storyboards: Sequence[Storyboard]
     checked_elements: tuple[StoryboardElement, ...]
+    own_element_ids: frozenset[str] | None
+    shared_element_ids: frozenset[str]
     elements: Mapping[str, StoryboardElement]
     positions: Mapping[str, tuple[int, int]]
     placements: tuple[_Placement, ...]
@@ -360,13 +366,28 @@ def _get_placements(outline: CourseOutline) -> tuple[_Placement, ...]:
     return tuple(placements)
 
 
-def _create_context(outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter) -> _Context:
-    """Create what the rules read, from an outline, its storyboards and the course writer.
+def _get_element_ids(elements: Sequence[StoryboardElement]) -> frozenset[str]:
+    """Get the ids of some elements and of everything nested in them.
+
+    Args:
+        elements: The elements.
+
+    Returns:
+        The ids.
+    """
+    return frozenset(part.id for element in elements for part in get_self_and_descendants(element))
+
+
+def _create_context(
+    outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter, scope: ChunkScope | None
+) -> _Context:
+    """Create what the rules read, from an outline, its storyboards, the course writer and the chunk checked.
 
     Args:
         outline: The outline.
         storyboards: The storyboards, in attachment order.
         writer: The course writer the outline is for.
+        scope: The chunk the check is limited to, or None to check every element of every storyboard.
 
     Returns:
         The context.
@@ -379,7 +400,11 @@ def _create_context(outline: CourseOutline, storyboards: Sequence[Storyboard], w
     return _Context(
         outline,
         storyboards,
-        tuple(element for storyboard in storyboards for element in storyboard.elements),
+        tuple(element for storyboard in storyboards for element in storyboard.elements)
+        if scope is None
+        else scope.elements,
+        None if scope is None else _get_element_ids(scope.elements),
+        frozenset() if scope is None else _get_element_ids(scope.shared_elements),
         get_elements_by_id(storyboards),
         positions,
         _get_placements(outline),
@@ -713,6 +738,71 @@ def _get_instructed_duplicate_flags(context: _Context) -> list[StoryboardFlag]:
     return list(flags.values())
 
 
+def _is_out_of_chunk(placement: _Placement, context: _Context) -> bool:
+    """Check whether a node places an element that is not in the chunk being checked.
+
+    A node's answers, feedback, hints and explanations may also come from the shared parts. The course settings may
+    place any element.
+
+    Args:
+        placement: The placement.
+        context: What the rules read.
+
+    Returns:
+        True when the check is scoped and the node places a known element that the chunk does not allow it to place.
+    """
+    element_id = placement.reference.element_id
+    if context.own_element_ids is None or placement.node is None or element_id not in context.elements:
+        return False
+    if element_id in context.own_element_ids:
+        return False
+    return placement.is_ordered or element_id not in context.shared_element_ids
+
+
+def _get_out_of_chunk_errors(context: _Context) -> list[str]:
+    """Get an error for each element a node places outside its chunk, unless the node cites an instruction.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each element placed outside the chunk by a node that cites no listed instruction.
+    """
+    return [
+        f"Element {placement.reference.element_id} is not in this part of the storyboard: place only its own "
+        "elements, use a shared part only for answers, feedback, hints and explanations, or cite the instruction "
+        "that asks for its reuse."
+        for placement in context.placements
+        if _is_out_of_chunk(placement, context) and not _is_instructed(placement, context)
+    ]
+
+
+def _get_instructed_out_of_chunk_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each element a node places outside its chunk only because the node cites an instruction.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each instructed node and element, which keeps the node in the course.
+    """
+    flags: dict[tuple[str, str], StoryboardFlag] = {}
+    for placement in context.placements:
+        node = placement.node
+        element_id = placement.reference.element_id
+        if node is None or not _is_out_of_chunk(placement, context) or not _is_instructed(placement, context):
+            continue
+        if (element_id, node.key) in flags:
+            continue
+        message = (
+            f"Element {element_id} is placed outside its part of the storyboard, "
+            f"as instruction {node.instruction_id} asks"
+        )
+        references = _get_instruction_references(element_id, node)
+        flags[(element_id, node.key)] = _create_flag(FlagKind.AMBIGUOUS, message, references, None, node.key)
+    return list(flags.values())
+
+
 def _get_accounted_parts(context: _Context) -> tuple[set[str], dict[str, list[tuple[int, int]]]]:
     """Get what the outline places, cites, reads as instructions or names in a flag.
 
@@ -969,10 +1059,10 @@ def _get_order_key(placement: _Placement, context: _Context) -> tuple[int, int, 
 
     Returns:
         The document's rank, the element's index in the document and the offset of the excerpt (0 for a whole
-        element), or None when the element does not exist or the excerpt is not in it.
+        element), or None when the element does not exist, the excerpt is not in it or the chunk does not hold it.
     """
     covered = _get_covered(placement.reference, context.elements)
-    if not covered or placement.reference.element_id not in context.positions:
+    if not covered or placement.reference.element_id not in context.positions or _is_out_of_chunk(placement, context):
         return None
     span = covered[0][1]
     rank, index = context.positions[placement.reference.element_id]
@@ -2169,6 +2259,7 @@ _ERROR_RULES = (
     _get_formatting_answer_errors,
     _get_stem_kind_errors,
     _get_duplicate_errors,
+    _get_out_of_chunk_errors,
     _get_coverage_errors,
     _get_dropped_link_errors,
 )
@@ -2176,6 +2267,7 @@ _ERROR_RULES = (
 
 _FLAG_RULES = (
     _get_instructed_duplicate_flags,
+    _get_instructed_out_of_chunk_flags,
     _get_unembeddable_video_flags,
     _get_unstorable_text_flags,
     _get_instructed_out_of_order_flags,
@@ -2195,11 +2287,12 @@ _FLAG_RULES = (
 
 
 def get_fidelity_report(
-    outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter
+    outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter, scope: ChunkScope | None = None
 ) -> FidelityReport:
     """Get the errors and flags found by checking a course outline against its storyboards.
 
-    The check never changes the outline.
+    The check never changes the outline. With a scope, only the chunk's own elements must be accounted for, and
+    a node may place only those, apart from the answers, feedback, hints and explanations that a shared part holds.
 
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
@@ -2207,13 +2300,14 @@ def get_fidelity_report(
       titles the LMS cannot store, select problems whose formatting does not single out the choices marked
       correct, select problems of another kind than their stem asks for, open response rubric labels that are too
       long for ORA when the agent did not flag them, open response steps whose source writes a date that no cited
-      date carries and no flag names, and unit discussions whose source does not ask for a discussion.
+      date carries and no flag names, unit discussions whose source does not ask for a discussion, and elements a
+      node places outside its chunk that cite no instruction.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
       rubric labels Sparkth cuts, rubric criteria that use their label as the prompt, unit discussions that need
       course settings, choices that lose the tick that marks the answer, empty units, dates without a time zone,
-      placeholder titles, unaccepted suggestions, links that are not web links, links in text kept as plain text, and
-      parts the reader could not read.
+      placeholder titles, unaccepted suggestions, links that are not web links, links in text kept as plain text,
+      parts the reader could not read, and elements placed outside the chunk by instruction.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link, or as its text when it has no web link.
@@ -2222,11 +2316,12 @@ def get_fidelity_report(
         outline: The outline to check.
         storyboards: The storyboards as read now, in the order they were attached.
         writer: The course writer the outline is for.
+        scope: The chunk the check is limited to, or None to check every element of every storyboard.
 
     Returns:
         The errors and the flags the check found.
     """
-    context = _create_context(outline, storyboards, writer)
+    context = _create_context(outline, storyboards, writer, scope)
     errors = [error for rule in _ERROR_RULES for error in rule(context)]
     flags = [flag for rule in _FLAG_RULES for flag in rule(context)]
     return FidelityReport(tuple(dict.fromkeys(errors)), tuple(flags))

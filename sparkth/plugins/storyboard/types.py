@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader
 from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseOutline, StoryboardFlag
-from sparkth.plugins.storyboard.lib.types import Storyboard
+from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
 
 
 @dataclass(frozen=True)
@@ -40,3 +40,17 @@ class WrittenChunk:
     applied: tuple[AppliedChange, ...]
     flags: tuple[StoryboardFlag, ...]
     element_texts: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class ChunkScope:
+    """The part of the storyboards that one chunk of a course is checked against.
+
+    Attributes:
+        elements: The chunk's own top-level elements, each of which the chunk must account for.
+        shared_elements: The top-level elements of the shared parts, which a chunk may cite for answers, feedback,
+            hints and explanations but never places as content.
+    """
+
+    elements: tuple[StoryboardElement, ...]
+    shared_elements: tuple[StoryboardElement, ...] = ()
