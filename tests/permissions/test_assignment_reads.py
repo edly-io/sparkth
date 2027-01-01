@@ -1,16 +1,10 @@
-"""Tests for reading a role's assignments and a group's members and roles
-(sparkth.core.permissions.grants and sparkth.core.permissions.groups). Authored with LLM (Claude) assistance."""
+"""Tests for reading a role's assignments and a group's members and roles. Authored with LLM (Claude) assistance."""
 
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions import groups
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.grants import (
-    get_role_assignment,
-    get_role_assignment_scopes,
-    get_user_assignments_of_role,
-)
 from sparkth.core.permissions.groups import (
     get_group_assignments_of_role,
     get_group_members,
@@ -18,6 +12,11 @@ from sparkth.core.permissions.groups import (
     get_group_roles,
 )
 from sparkth.core.permissions.models import GroupMembership, RoleAssignment
+from sparkth.core.permissions.role_assignments import (
+    get_role_assignment,
+    get_role_assignment_scopes,
+    get_user_assignments_of_role,
+)
 from sparkth.core.permissions.scopes import GLOBAL, GROUP, ROLE
 from sparkth.lib.testing import (
     add_group_role_assignment,

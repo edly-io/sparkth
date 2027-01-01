@@ -23,13 +23,13 @@ from sparkth.core.permissions.exceptions import (
     RoleIsBuiltin,
     RoleNotFound,
 )
-from sparkth.core.permissions.grants import (
+from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment, RolePermission
+from sparkth.core.permissions.role_assignments import (
     delete_grants_at_object,
     get_role_assignment_scopes,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
-from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment, RolePermission
 from sparkth.core.permissions.scopes import ROLE
 from sparkth.core.permissions.types import RoleAssigneeCounts
 from sparkth.lib.audit import record_event

@@ -62,7 +62,6 @@ from sparkth.core.permissions.engine import (
     get_accessible_scope_role_assignments,
 )
 from sparkth.core.permissions.enums import PermissionRisk, RoleAssignmentSource
-from sparkth.core.permissions.grants import assign_default_roles, assign_role_to_user, revoke_role
 from sparkth.core.permissions.groups import (
     add_group_member,
     assign_role_to_group,
@@ -70,6 +69,7 @@ from sparkth.core.permissions.groups import (
     remove_group_member,
     revoke_role_from_group,
 )
+from sparkth.core.permissions.role_assignments import assign_default_roles, assign_role_to_user, revoke_role
 from sparkth.core.permissions.scopes import get_permission_scope
 from sparkth.core.permissions.scopes.objects import (
     get_accessible_scope_object_filter,

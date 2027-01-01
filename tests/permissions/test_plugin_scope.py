@@ -8,7 +8,7 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.grants import validate_plugin_scope_object
+from sparkth.core.permissions.role_assignments import validate_plugin_scope_object
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.permissions import PLUGIN_USE, can, get_permission
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, ROLE, PermissionScopeObject

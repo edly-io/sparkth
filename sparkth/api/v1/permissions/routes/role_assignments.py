@@ -22,9 +22,9 @@ from sparkth.api.v1.permissions.schemas import (
     UserRoleAssignmentResponse,
     UserRoleAssignmentsCreate,
 )
-from sparkth.core.permissions import grants as grant_engine
 from sparkth.core.permissions import groups as group_engine
-from sparkth.core.permissions.grants import (
+from sparkth.core.permissions import role_assignments as role_assignment_engine
+from sparkth.core.permissions.role_assignments import (
     get_role_assignment,
     get_user_assignments_of_role,
     validate_plugin_scope_object,
@@ -93,7 +93,7 @@ async def assign_role_to_users(
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
-    assignments = await grant_engine.assign_role_to_users(
+    assignments = await role_assignment_engine.assign_role_to_users(
         role.name, user_ids, permission_scope, payload.scope_object_id, session
     )
     response = [

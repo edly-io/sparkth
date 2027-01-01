@@ -5,8 +5,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions import PERMISSIONS
-from sparkth.core.permissions import grants as grants_module
-from sparkth.core.permissions import roles as roles_module
+from sparkth.core.permissions import role_assignments as role_assignment_engine
+from sparkth.core.permissions import roles as role_engine
 from sparkth.core.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotFound,
@@ -114,7 +114,7 @@ async def test_assign_role_to_users_gives_the_role_to_each_user_in_order(session
     assert alice.id is not None and bob.id is not None
     await make_role(session, "grader", [])
 
-    assignments = await grants_module.assign_role_to_users("grader", [bob.id, alice.id], GLOBAL, None, session)
+    assignments = await role_assignment_engine.assign_role_to_users("grader", [bob.id, alice.id], GLOBAL, None, session)
 
     assert [assignment.user_id for assignment in assignments] == [bob.id, alice.id]
     await session.commit()
@@ -129,15 +129,15 @@ async def test_assign_role_to_users_reads_the_role_permissions_once_for_all_the_
     assert alice.id is not None and bob.id is not None
     role = await make_role(session, "grader", [])
     read_role_ids = []
-    get_role_permissions = roles_module.get_role_permissions
+    get_role_permissions = role_engine.get_role_permissions
 
     async def count_and_get(role_id: int, session: AsyncSession) -> list[Permission]:
         read_role_ids.append(role_id)
         return await get_role_permissions(role_id, session)
 
-    monkeypatch.setattr(roles_module, "get_role_permissions", count_and_get)
+    monkeypatch.setattr(role_engine, "get_role_permissions", count_and_get)
 
-    await grants_module.assign_role_to_users("grader", [alice.id, bob.id], GLOBAL, None, session)
+    await role_assignment_engine.assign_role_to_users("grader", [alice.id, bob.id], GLOBAL, None, session)
 
     assert read_role_ids == [role.id]
 
@@ -148,7 +148,7 @@ async def test_assign_role_to_users_gives_the_role_to_no_one_when_the_scope_is_r
     await make_role(session, "group-manager", ["group.read", "user.read"])
 
     with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
-        await grants_module.assign_role_to_users("group-manager", [alice.id, bob.id], GROUP, "3", session)
+        await role_assignment_engine.assign_role_to_users("group-manager", [alice.id, bob.id], GROUP, "3", session)
 
     assert (await session.exec(select(RoleAssignment))).all() == []
 
@@ -236,7 +236,7 @@ async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(se
     await make_role(session, "grader", [])
 
     with record_statements() as statements:
-        await grants_module.assign_role_to_users(
+        await role_assignment_engine.assign_role_to_users(
             "grader", [user.id for user in users if user.id], GLOBAL, None, session
         )
 
@@ -253,7 +253,7 @@ async def test_assign_role_to_users_gives_the_role_to_no_one_when_one_already_ho
     held = await assign_role_to_user("grader", alice.id, GLOBAL, None, session)
 
     with pytest.raises(RoleAlreadyAssigned):
-        await grants_module.assign_role_to_users("grader", [alice.id, bob.id], GLOBAL, None, session)
+        await role_assignment_engine.assign_role_to_users("grader", [alice.id, bob.id], GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(RoleAssignment))).all()] == [held.id]
 
@@ -264,7 +264,7 @@ async def test_assign_role_to_users_refuses_a_user_listed_twice(session: AsyncSe
     await make_role(session, "grader", [])
 
     with pytest.raises(RoleAlreadyAssigned):
-        await grants_module.assign_role_to_users("grader", [alice.id, alice.id], GLOBAL, None, session)
+        await role_assignment_engine.assign_role_to_users("grader", [alice.id, alice.id], GLOBAL, None, session)
 
     assert (await session.exec(select(RoleAssignment))).all() == []
 

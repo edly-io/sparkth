@@ -25,9 +25,9 @@ from sparkth.core.permissions.cache import (
 )
 from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS
 from sparkth.core.permissions.engine import _get_user_permission_grants_from_database
-from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
 from sparkth.core.permissions.models import RoleAssignment
+from sparkth.core.permissions.role_assignments import delete_grants_at_object
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.cache import get_cache_service

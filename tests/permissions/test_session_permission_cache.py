@@ -19,7 +19,6 @@ from sparkth.core.permissions.cache import (
 )
 from sparkth.core.permissions.constants import SESSION_PERMISSION_CACHE_KEY
 from sparkth.core.permissions.engine import _get_user_permission_grants_subquery
-from sparkth.core.permissions.grants import assign_role_to_users, delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
 from sparkth.core.permissions.models import (
     Group,
@@ -29,6 +28,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
     RolePermission,
 )
+from sparkth.core.permissions.role_assignments import assign_role_to_users, delete_grants_at_object
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.db import session_scope
