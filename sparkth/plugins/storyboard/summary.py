@@ -3,7 +3,7 @@
 # This file was generated with LLM assistance.
 
 from collections.abc import Mapping, Sequence
-from typing import cast
+from typing import Any, cast
 
 from sparkth.plugins.storyboard.change_sets import get_chunks
 from sparkth.plugins.storyboard.enums import (
@@ -259,10 +259,26 @@ def get_review_groups(change_set: StoryboardChangeSet) -> list[ReviewGroup]:
     return [group for group in groups if group.items]
 
 
+def _get_unit_title_or_none(change: Mapping[str, Any], changes_by_key: Mapping[str, Mapping[str, Any]]) -> str | None:
+    """Get the title of the unit an untitled change is in.
+
+    Args:
+        change: The change.
+        changes_by_key: Every change of the change set, by node key.
+
+    Returns:
+        The unit's title, or None when the change has a title, is not in a unit or its unit has no title.
+    """
+    parent = changes_by_key.get(change["parent_key"])
+    if change["title"] is not None or parent is None or parent["kind"] != CourseNodeKind.UNIT:
+        return None
+    return cast(str | None, parent["title"])
+
+
 def get_unsettled_parts(change_set: StoryboardChangeSet, course: StoryboardCourse) -> list[UnsettledPart]:
     """Get the parts of the course that were not created, were changed in the LMS or could not be verified.
 
-    A change the course has no block for was not created.
+    A change the course has no block for was not created. An untitled component carries its unit's title.
 
     Args:
         change_set: The change set.
@@ -271,10 +287,14 @@ def get_unsettled_parts(change_set: StoryboardChangeSet, course: StoryboardCours
     Returns:
         The parts, in change order; empty when every part is applied.
     """
+    changes_by_key = {change["node_key"]: change for change in change_set.changes}
     parts: list[UnsettledPart] = []
     for change in change_set.changes:
         node = course.node_map.get(change["node_key"])
         status = AppliedChangeStatus.FAILED if node is None else AppliedChangeStatus(cast(str, node["status"]))
         if status in UNSETTLED_STATUSES:
-            parts.append(UnsettledPart(title=change["title"], kind=change["kind"], status=status))
+            unit_title = _get_unit_title_or_none(change, changes_by_key)
+            parts.append(
+                UnsettledPart(title=change["title"], unit_title=unit_title, kind=change["kind"], status=status)
+            )
     return parts

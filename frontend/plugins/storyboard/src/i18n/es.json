@@ -37,8 +37,10 @@
       "moduleGroupUntitled": "Módulo {number}",
       "stale": "Los guiones gráficos cambiaron mientras se creaba el curso. Los módulos escritos hasta ahora están en Studio.",
       "notCreated": "{count, plural, one {# parte no se creó: {titles}} other {# partes no se crearon: {titles}}}",
-      "differs": "{count, plural, one {# parte se cambió en Studio: {titles}} other {# partes se cambiaron en Studio: {titles}}}",
+      "differs": "{count, plural, one {# parte fue modificada por Studio: {titles}} other {# partes fueron modificadas por Studio: {titles}}}",
       "notVerified": "{count, plural, one {# parte no se pudo verificar: {titles}} other {# partes no se pudieron verificar: {titles}}}",
+      "partKind": "{kind, select, section {Sección} subsection {Subsección} unit {Unidad} text {Texto} video {Vídeo} problem {Problema} course_details {Detalles del curso} grading_policy {Política de calificación} other {Parte}}",
+      "partInUnit": "{part} en {unit}",
       "loading": "Cargando el curso…",
       "failed": "No se pudo cargar el curso."
     }

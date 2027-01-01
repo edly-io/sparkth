@@ -150,8 +150,8 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
         "c1": "not_verified",
     }
     assert body["unsettled_parts"] == [
-        {"title": None, "kind": "unit", "status": "differs"},
-        {"title": None, "kind": "text", "status": "not_verified"},
+        {"title": None, "unit_title": None, "kind": "unit", "status": "differs"},
+        {"title": None, "unit_title": None, "kind": "text", "status": "not_verified"},
     ]
 
 
@@ -178,7 +178,7 @@ async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed
         "u1": "applied",
         "c1": "failed",
     }
-    assert body["unsettled_parts"] == [{"title": None, "kind": "text", "status": "failed"}]
+    assert body["unsettled_parts"] == [{"title": None, "unit_title": None, "kind": "text", "status": "failed"}]
 
 
 @pytest.mark.usefixtures("author")

@@ -147,19 +147,22 @@ function ReviewView({ groups }: { groups: ReviewGroup[] }) {
 }
 
 /**
- * What did not end as planned once the course was written: the parts that were not created, were changed in
- * Studio or could not be verified, each named by its title, or by its kind when it has no title.
+ * What did not end as planned once the course was written: the parts that were not created, were changed by
+ * Studio or could not be verified, each named by its title, or by its kind and its unit's title when it has none.
  *
  * Shows nothing when every part was created and verified.
  */
 function UnsettledPartsView({ summary }: { summary: ChangeSetPreview }) {
   const t = useTranslations("storyboard.summary");
   const format = useFormatter();
+  const nameOf = (part: UnsettledPart) => {
+    if (part.title) return part.title;
+    const kind = t("partKind", { kind: part.kind });
+    return part.unit_title ? t("partInUnit", { part: kind, unit: part.unit_title }) : kind;
+  };
   const notes = UNSETTLED_PARTS.map(({ status, message }) => ({
     message,
-    titles: summary.unsettled_parts
-      .filter((part) => part.status === status)
-      .map((part) => part.title || part.kind),
+    titles: summary.unsettled_parts.filter((part) => part.status === status).map(nameOf),
   })).filter(({ titles }) => titles.length > 0);
   if (notes.length === 0) return null;
   return (
@@ -218,7 +221,7 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
  * Shows the course title, the LMS, the run, the number of modules, a link to the course in Studio once the
  * course exists and, once the course is being written, how many modules are written. Shows the critical
  * questions whenever there are any. Once the course is applied, partly applied or stale, it shows the parts
- * that were not created, were changed in Studio or could not be verified, and the review-later flags grouped
+ * that were not created, were changed by Studio or could not be verified, and the review-later flags grouped
  * by module. Never shows the outline or the instructions.
  * - While the author's approval is answered and the course is being built, it loads the course again every
  *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.

@@ -37,8 +37,10 @@
       "moduleGroupUntitled": "Module {number}",
       "stale": "The storyboards changed while the course was built. The modules written so far are in Studio.",
       "notCreated": "{count, plural, one {# part was not created: {titles}} other {# parts were not created: {titles}}}",
-      "differs": "{count, plural, one {# part was changed in Studio: {titles}} other {# parts were changed in Studio: {titles}}}",
+      "differs": "{count, plural, one {# part was changed by Studio: {titles}} other {# parts were changed by Studio: {titles}}}",
       "notVerified": "{count, plural, one {# part could not be verified: {titles}} other {# parts could not be verified: {titles}}}",
+      "partKind": "{kind, select, section {Section} subsection {Subsection} unit {Unit} text {Text} video {Video} problem {Problem} course_details {Course details} grading_policy {Grading policy} other {Part}}",
+      "partInUnit": "{part} in {unit}",
       "loading": "Loading the course…",
       "failed": "The course couldn't be loaded."
     }

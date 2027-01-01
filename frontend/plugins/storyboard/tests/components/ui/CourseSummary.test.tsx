@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 
 import { IntlTestProvider, renderWithIntl } from "@/lib/testing/intl";
@@ -7,10 +8,13 @@ import CourseSummary from "@/plugins/storyboard/src/components/ui/CourseSummary"
 import { getChangeSet } from "@/plugins/storyboard/src/client";
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 import en from "@/plugins/storyboard/src/i18n/en.json";
+import es from "@/plugins/storyboard/src/i18n/es.json";
+import fr from "@/plugins/storyboard/src/i18n/fr.json";
 
 vi.mock("@/lib/auth/hooks", () => ({ useAuth: () => ({ token: "tok" }) }));
 vi.mock("@/plugins/storyboard/src/client", () => ({ getChangeSet: vi.fn() }));
 
+const CATALOGS = { en, es, fr };
 const OPTIONS = ["Confirm", "Cancel"];
 const POLL_EVERY_MS = 5_000;
 
@@ -30,8 +34,9 @@ function createPart(
   kind: string,
   status: UnsettledPart["status"],
   title: string | null = null,
+  unitTitle: string | null = null,
 ): UnsettledPart {
-  return { title, kind, status };
+  return { title, unit_title: unitTitle, kind, status };
 }
 
 function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPreview {
@@ -288,7 +293,7 @@ describe("CourseSummary", () => {
     await screen.findByText("1 part was not created: Pieces");
     const note = within(screen.getByRole("status"));
     expect(note.getByText("1 part was not created: Pieces")).toBeInTheDocument();
-    expect(note.getByText("1 part was changed in Studio: video")).toBeInTheDocument();
+    expect(note.getByText("1 part was changed by Studio: Video")).toBeInTheDocument();
     expect(note.getByText("1 part could not be verified: Quiz 1")).toBeInTheDocument();
     expect(note.queryByText(/Welcome/)).toBeNull();
   });
@@ -310,14 +315,16 @@ describe("CourseSummary", () => {
     ).toBeInTheDocument();
   });
 
-  it.each<[UnsettledPart["status"], string]>([
-    ["differs", "1 part was changed in Studio: Pieces"],
-    ["not_verified", "1 part could not be verified: Pieces"],
-    ["failed", "1 part was not created: Pieces"],
-  ])("shows a course with one %s part", async (status, text) => {
+  // A course is partly applied only when a part has no block, so a differing or unverified part
+  // alone leaves it applied.
+  it.each<[UnsettledPart["status"], ChangeSetPreview["status"], string]>([
+    ["differs", "applied", "1 part was changed by Studio: Pieces"],
+    ["not_verified", "applied", "1 part could not be verified: Pieces"],
+    ["failed", "partly_applied", "1 part was not created: Pieces"],
+  ])("shows a %s part of a course that is %s", async (status, courseStatus, text) => {
     reply(
       createSummary({
-        status: "partly_applied",
+        status: courseStatus,
         unsettled_parts: [createPart("unit", status, "Pieces")],
       }),
     );
@@ -337,6 +344,70 @@ describe("CourseSummary", () => {
 
     expect(await screen.findByText("3 of 3 modules written")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("names an untitled component by its kind and its unit", async () => {
+    reply(
+      createSummary({
+        status: "applied",
+        unsettled_parts: [
+          createPart("video", "differs", null, "Pieces"),
+          createPart("video", "differs", null, "Endgames"),
+          createPart("course_details", "differs"),
+          createPart("grading_policy", "differs"),
+        ],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(
+      await screen.findByText(
+        "4 parts were changed by Studio: Video in Pieces, Video in Endgames, Course details, and Grading policy",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each<["en" | "es" | "fr", string]>([
+    [
+      "en",
+      "8 parts were changed by Studio: Section, Subsection, Unit, Text in Pieces, Video in Pieces, Problem in Pieces, Course details, and Grading policy",
+    ],
+    [
+      "es",
+      "8 partes fueron modificadas por Studio: Sección, Subsección, Unidad, Texto en Pieces, Vídeo en Pieces, Problema en Pieces, Detalles del curso y Política de calificación",
+    ],
+    [
+      "fr",
+      "8 parties ont été modifiées par Studio : Section, Sous-section, Unité, Texte dans Pieces, Vidéo dans Pieces, Problème dans Pieces, Détails du cours et Politique de notation",
+    ],
+  ])("names every kind of part by a translated label in %s", async (locale, sentence) => {
+    const components = ["text", "video", "problem"];
+    const kinds = [
+      "section",
+      "subsection",
+      "unit",
+      ...components,
+      "course_details",
+      "grading_policy",
+    ];
+    reply(
+      createSummary({
+        status: "applied",
+        unsettled_parts: kinds.map((kind) =>
+          createPart(kind, "differs", null, components.includes(kind) ? "Pieces" : null),
+        ),
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale={locale} timeZone="UTC" messages={CATALOGS[locale]}>
+        {createView("Confirm")}
+      </NextIntlClientProvider>,
+    );
+
+    await screen.findByText("Intro to Chess");
+    const note = screen.getByRole("status");
+    expect(note).toHaveTextContent(sentence);
+    expect(note).not.toHaveTextContent("_");
   });
 
   it("names the parts a stale build did not create", async () => {

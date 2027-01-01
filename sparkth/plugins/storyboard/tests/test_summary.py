@@ -283,9 +283,9 @@ async def test_the_unsettled_parts_are_the_changes_not_created_changed_or_not_ve
     course = create_course(change_set, applied)
 
     assert get_unsettled_parts(change_set, course) == [
-        UnsettledPart(title="Pieces", kind="unit", status=AppliedChangeStatus.FAILED),
-        UnsettledPart(title=None, kind="video", status=AppliedChangeStatus.DIFFERS),
-        UnsettledPart(title="Quiz 1", kind="problem", status=AppliedChangeStatus.NOT_VERIFIED),
+        UnsettledPart(title="Pieces", unit_title=None, kind="unit", status=AppliedChangeStatus.FAILED),
+        UnsettledPart(title=None, unit_title=None, kind="video", status=AppliedChangeStatus.DIFFERS),
+        UnsettledPart(title="Quiz 1", unit_title=None, kind="problem", status=AppliedChangeStatus.NOT_VERIFIED),
     ]
 
 
@@ -298,7 +298,7 @@ async def test_a_change_the_course_has_no_block_for_is_an_unsettled_part_that_wa
     assert "v1" not in course.node_map
 
     assert get_unsettled_parts(change_set, course) == [
-        UnsettledPart(title=None, kind="video", status=AppliedChangeStatus.FAILED)
+        UnsettledPart(title=None, unit_title=None, kind="video", status=AppliedChangeStatus.FAILED)
     ]
 
 
@@ -310,3 +310,27 @@ async def test_a_course_whose_every_part_is_applied_has_no_unsettled_parts(
     course = create_course(change_set, applied)
 
     assert get_unsettled_parts(change_set, course) == []
+
+
+async def test_an_untitled_component_names_the_unit_it_is_in_and_other_parts_name_none(
+    session: AsyncSession, current_user: User
+) -> None:
+    changes = [
+        CourseChange(action=ChangeAction.ADD, node_key=key, kind=kind, title=title, parent_key=parent_key)
+        for key, kind, title, parent_key in (
+            ("details", CourseNodeKind.COURSE_DETAILS, None, None),
+            ("u1", CourseNodeKind.UNIT, "Pieces", None),
+            ("v1", CourseNodeKind.VIDEO, None, "u1"),
+            ("p1", CourseNodeKind.PROBLEM, "Quiz 1", "u1"),
+        )
+    ]
+    change_set = await create_stored_change_set(session, cast(int, current_user.id), changes=changes)
+    applied = create_applied_changes({key: AppliedChangeStatus.DIFFERS for key in ("details", "u1", "v1", "p1")})
+    course = create_course(change_set, applied)
+
+    assert get_unsettled_parts(change_set, course) == [
+        UnsettledPart(title=None, unit_title=None, kind="course_details", status=AppliedChangeStatus.DIFFERS),
+        UnsettledPart(title="Pieces", unit_title=None, kind="unit", status=AppliedChangeStatus.DIFFERS),
+        UnsettledPart(title=None, unit_title="Pieces", kind="video", status=AppliedChangeStatus.DIFFERS),
+        UnsettledPart(title="Quiz 1", unit_title=None, kind="problem", status=AppliedChangeStatus.DIFFERS),
+    ]

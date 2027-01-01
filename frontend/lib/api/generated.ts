@@ -5229,6 +5229,7 @@ export interface components {
          *
          *     Attributes:
          *         title: The part's title, or None when it has none.
+         *         unit_title: The title of the unit an untitled component is in, or None for any other part.
          *         kind: The kind of course part, e.g. `unit` or `video`.
          *         status: How the part stands: failed, differs or not verified.
          */
@@ -5238,6 +5239,8 @@ export interface components {
             status: components["schemas"]["AppliedChangeStatus"];
             /** Title */
             title: string | null;
+            /** Unit Title */
+            unit_title: string | null;
         };
         /**
          * UpdatePluginRequest
