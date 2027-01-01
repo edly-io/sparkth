@@ -387,7 +387,7 @@ async def make_user_with_permissions(
 async def assign_through_group(
     session: AsyncSession, user: User, role: Role, scope: str, scope_object_id: str | None
 ) -> tuple[GroupMembership, GroupRoleAssignment]:
-    """Grant ``role`` at ``scope`` and ``scope_object_id`` to a new group that ``user`` belongs to.
+    """Assign ``role`` at ``scope`` and ``scope_object_id`` to a new group that ``user`` belongs to.
 
     Returns the user's membership of the group and the group's role assignment.
     """

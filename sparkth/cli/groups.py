@@ -1,6 +1,6 @@
-"""User-group management commands: add and remove members, and grant roles to a group.
+"""User-group management commands: add and remove members, and assign roles to a group.
 
-Membership and group-role grants are also managed through the REST API.
+Membership and group role assignments are also managed through the REST API.
 Authored with LLM (Claude) assistance."""
 
 import asyncio
