@@ -39,7 +39,7 @@ When `pyproject.toml` on `origin/main` already holds `version = "$0"`, skip this
    ```bash
    sed -i.bak -E 's/^version = "[^"]+"/version = "$0"/' pyproject.toml && rm pyproject.toml.bak
    (cd frontend && npm pkg set version=$0)
-   uv lock
+   make lock
    ```
 3. Check that `git diff --stat` lists `pyproject.toml`, `frontend/package.json` and `uv.lock`, with one changed line
    each. When it lists anything else, stop and tell the user.
