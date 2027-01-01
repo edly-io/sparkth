@@ -38,6 +38,7 @@ from sparkth.lib.i18n import gettext
 from sparkth.lib.llm import BaseChatProvider, create_structured_reply_format, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
+from sparkth.lib.mcp.hooks import get_status_placeholders
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
 from sparkth.plugins.compose.constants import (
     AGENT_PROPOSED_CALL_METADATA_KEY,
@@ -228,6 +229,65 @@ async def _rejected_call(
     return rejection, ToolFailureKind.VALIDATION
 
 
+def _get_status_values_or_none(names: list[str], args: dict[str, Any]) -> dict[str, int] | None:
+    """Get the values of a call's arguments that a tool's status names.
+
+    Args:
+        names: The arguments the status names.
+        args: The arguments of the call.
+
+    Returns:
+        The value of each name, or None when an argument is missing or is not a whole number.
+    """
+    values = {name: args.get(name) for name in names}
+    if not all(isinstance(value, int) and not isinstance(value, bool) for value in values.values()):
+        return None
+    return cast(dict[str, int], values)
+
+
+def _get_status_values_of_call_or_none(request: ToolCallRequest) -> dict[str, int] | None:
+    """Get the values of the call's arguments that any status of its tool names.
+
+    Args:
+        request: The call.
+
+    Returns:
+        The values, empty when no status names an argument, or None when the call gave a named one as no whole number.
+    """
+    metadata = (request.tool.metadata or {}) if request.tool is not None else {}
+    keys = (STATUS_METADATA_KEY, STATUS_AFTER_METADATA_KEY, STATUS_AFTER_FAILURE_METADATA_KEY)
+    names = list(dict.fromkeys(name for key in keys for name in get_status_placeholders(metadata.get(key))))
+    return _get_status_values_or_none(names, request.tool_call["args"])
+
+
+def _get_attempt(request: ToolCallRequest, values: dict[str, int]) -> int:
+    """Get the attempt a call is: one more than the calls the agent has had a result for with the same values.
+
+    A call whose arguments were rejected and a call the limit blocked have a result too. Two calls of one reply
+    have the same attempt, because neither has a result yet.
+
+    Args:
+        request: The call.
+        values: The values of the call's arguments that the tool's statuses name.
+
+    Returns:
+        The attempt, starting at 1.
+    """
+    name = request.tool_call["name"]
+    messages = request.state["messages"]
+    answered = {message.tool_call_id for message in messages if isinstance(message, ToolMessage)}
+    earlier = sum(
+        1
+        for message in messages
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+        if call["name"] == name
+        and call["id"] in answered
+        and _get_status_values_or_none(list(values), call["args"]) == values
+    )
+    return earlier + 1
+
+
 def _create_tool_start_event(request: ToolCallRequest, go: asyncio.Event) -> dict[str, Any]:
     """Create the event that reports a call starting.
 
@@ -236,18 +296,17 @@ def _create_tool_start_event(request: ToolCallRequest, go: asyncio.Event) -> dic
         go: Set by the reader of the stream when the call may run.
 
     Returns:
-        The event. A tool with a status gives it, with the attempt: how many results the agent has had from the tool,
-        a call whose arguments were rejected and a call the limit blocked included. Two calls of one reply show the
-        same attempt, because neither has a result yet.
+        The event. A tool with a status gives it with the attempt, and with the call's values when the status names
+        any. A call whose arguments are not whole numbers where the status names them gives no status.
     """
     name = request.tool_call["name"]
     event: dict[str, Any] = {"type": TurnEventType.TOOL_START, "name": name, "go": go}
     status = (request.tool.metadata or {}).get(STATUS_METADATA_KEY) if request.tool is not None else None
-    if status:
-        earlier = sum(
-            1 for message in request.state["messages"] if isinstance(message, ToolMessage) and message.name == name
-        )
-        event |= {"status": status, "attempt": earlier + 1}
+    values = _get_status_values_of_call_or_none(request) if status else None
+    if status and values is not None:
+        event |= {"status": status, "attempt": _get_attempt(request, values)}
+        if values:
+            event["status_values"] = values
     return event
 
 
@@ -260,7 +319,8 @@ def _create_tool_end_event(request: ToolCallRequest, failure: ToolFailureKind | 
         output: What the call returned.
 
     Returns:
-        The event. A tool with a status for the phase after the call gives it.
+        The event. A tool with a status for the phase after the call gives it, with the call's values when the status
+        names any. The status of a failed call also gives the attempt the next call will have.
     """
     event: dict[str, Any] = {
         "type": TurnEventType.TOOL_END,
@@ -271,8 +331,13 @@ def _create_tool_end_event(request: ToolCallRequest, failure: ToolFailureKind | 
     }
     key = STATUS_AFTER_METADATA_KEY if failure is None else STATUS_AFTER_FAILURE_METADATA_KEY
     status = (request.tool.metadata or {}).get(key) if request.tool is not None else None
-    if status:
+    values = _get_status_values_of_call_or_none(request) if status else None
+    if status and values is not None:
         event["status"] = status
+        if values:
+            event["status_values"] = values
+        if failure is not None:
+            event["attempt"] = _get_attempt(request, values) + 1
     return event
 
 
@@ -910,10 +975,12 @@ async def stream_turn(
                                                  ``agent_proposed_call`` when a call waits for approval
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning, with ``status`` and ``attempt`` when the
-                                                 tool has a status for the author
+                                                 tool has a status for the author, and ``status_values`` when the
+                                                 status names the call's arguments
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
-                                               — tool execution finished, and how it failed, with ``status`` when the
-                                                 tool has one for the phase after it
+                                               — tool execution finished, and how it failed, with ``status`` and
+                                                 ``status_values`` when the tool has a status for the phase after it,
+                                                 and ``attempt`` when that call failed
       {"type": "structured_reply", "agent": str, "reply": BaseModel}
                                                — the reply of an agent with a ``structured_reply``,
                                                  which the author never reads
@@ -941,5 +1008,5 @@ async def stream_turn(
                         "type": TurnEventType.TOOL_END,
                         "name": event["name"],
                         "failure": event["failure"],
-                        **({"status": event["status"]} if "status" in event else {}),
+                        **{key: event[key] for key in ("status", "status_values", "attempt") if key in event},
                     }

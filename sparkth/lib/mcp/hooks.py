@@ -1,4 +1,5 @@
 import inspect
+import string
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, get_type_hints
@@ -8,6 +9,7 @@ from pydantic import BaseModel
 from sparkth.lib.audit import audited_tool
 from sparkth.lib.hooks import PluginCollectionHook
 from sparkth.lib.log import get_logger
+from sparkth.lib.mcp.exceptions import ToolStatusPlaceholderUnknown
 
 logger = get_logger(__name__)
 
@@ -20,6 +22,8 @@ class Tool:
     handler's signature. The handler is wrapped for audit at construction, so every consumer records the tool call
     without instrumenting itself.
     - A tool without a status leaves the status the user reads as it is, or returns it to the agent's after the tool.
+    - A status may name parameters of the handler that are annotated ``int``, in braces, e.g. ``{module_number}``, and
+      shows the values of the call. Any other name in braces is refused at construction.
     - The MCP server runs a tool that requires approval like any other, and ignores the statuses.
 
     Attributes:
@@ -39,6 +43,8 @@ class Tool:
     status_after_failure: str | None = None
 
     def __post_init__(self) -> None:
+        for status in (self.status, self.status_after, self.status_after_failure):
+            _check_status_placeholders(self.handler, status)
         self.handler = audited_tool(self.handler)
 
     @property
@@ -52,6 +58,41 @@ class Tool:
     @property
     def input_schema(self) -> dict[str, Any]:
         return generate_input_schema(self.handler)
+
+
+def get_status_placeholders(status: str | None) -> list[str]:
+    """Get the names in braces of a status, each once, in the order they first appear.
+
+    Args:
+        status: The status a tool gives, or None.
+
+    Returns:
+        The names, or an empty list when the status names nothing.
+    """
+    if not status:
+        return []
+    names = (name for _, name, _, _ in string.Formatter().parse(status) if name is not None)
+    return list(dict.fromkeys(names))
+
+
+def _check_status_placeholders(handler: Callable[..., Any], status: str | None) -> None:
+    """Check that every name in braces of ``status`` is a parameter of ``handler`` annotated ``int``.
+
+    Args:
+        handler: The function the tool runs.
+        status: The status a tool gives, or None.
+
+    Raises:
+        ToolStatusPlaceholderUnknown: A name in braces is not a parameter of the handler annotated ``int``.
+    """
+    placeholders = get_status_placeholders(status)
+    if not placeholders:
+        return
+    hints = get_type_hints(handler)
+    parameters = inspect.signature(handler).parameters
+    for placeholder in placeholders:
+        if placeholder not in parameters or hints.get(placeholder) is not int:
+            raise ToolStatusPlaceholderUnknown(handler.__name__, placeholder)
 
 
 # MCP tools contributed by plugins, consumed by the MCP server (sparkth/mcp/main.py).

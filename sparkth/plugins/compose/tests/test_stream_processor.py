@@ -412,6 +412,35 @@ class TestAStepsStatus:
         assert shown[3] == "Comprobando el plan (intento 3)…"
 
     @pytest.mark.asyncio
+    async def test_a_status_with_numbers_is_translated_then_filled(
+        self, monkeypatch: pytest.MonkeyPatch, translation_catalog: AddTranslation
+    ) -> None:
+        translation_catalog(
+            "Fixing module {module_number} of {module_count}…",
+            "Corrigiendo el módulo {module_number} de {module_count}…",
+        )
+        translation_catalog("{status} (attempt {attempt})…", "{status} (intento {attempt})…")
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {
+                "type": "tool_end",
+                "name": "write_module",
+                "failure": "unknown",
+                "status": "Fixing module {module_number} of {module_count}…",
+                "status_values": {"module_number": 3, "module_count": 12},
+                "attempt": 2,
+            },
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        with locale_context("es"):
+            payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown[-1] == "Corrigiendo el módulo 3 de 12 (intento 2)…"
+
+    @pytest.mark.asyncio
     async def test_a_tool_that_ends_tells_the_author_its_status_for_the_phase_after_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
