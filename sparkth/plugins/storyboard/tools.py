@@ -4,6 +4,7 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import cast
 
+from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import current_user_id
@@ -15,18 +16,29 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.time_zone import get_user_time_zone_or_none
 from sparkth.plugins.storyboard.change_sets import (
+    create_building_course,
     create_change_set,
+    create_planned_change_set,
     create_storyboard_course,
     get_change_set_or_raise,
+    get_chunks,
     set_change_set_status,
 )
 from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.chunks import (
+    create_course_chunks,
+    create_plan_outline,
+    get_chunk_ranges,
+    get_plan_errors,
+    get_shared_part_starts,
+)
 from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
     ChangeSetStatus,
     CourseNodeKind,
+    FlagSeverity,
 )
 from sparkth.plugins.storyboard.exceptions import (
     ChangeSetNotApplicable,
@@ -51,12 +63,13 @@ from sparkth.plugins.storyboard.lib.schemas import (
     StoryboardFlag,
     StoryboardResult,
 )
-from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard
-from sparkth.plugins.storyboard.listing import get_document_listing
+from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, FidelityReport, Storyboard
+from sparkth.plugins.storyboard.listing import get_document_listing, get_element_listing_lines, get_module_list_lines
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
 from sparkth.plugins.storyboard.reading import get_attached_storyboard_ids, get_attached_storyboards
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_reference_text
-from sparkth.plugins.storyboard.types import ReadStoryboard
+from sparkth.plugins.storyboard.schemas import CoursePlan
+from sparkth.plugins.storyboard.types import ChunkRanges, ChunkScope, ReadStoryboard
 
 logger = get_logger(__name__)
 
@@ -253,6 +266,21 @@ def _get_element_texts(outline: CourseOutline, storyboards: Sequence[Storyboard]
     return {element_id: elements[element_id].text for element_id in get_referenced_element_ids(outline)}
 
 
+def _get_flag_lines(flags: Sequence[StoryboardFlag]) -> list[str]:
+    """Get the lines that say which flags the author will see.
+
+    Args:
+        flags: The flags of a change set.
+
+    Returns:
+        One line saying there is no flag, or a heading and one line per flag.
+    """
+    if not flags:
+        return ["No flags."]
+    flag_lines = [f"- {flag.severity.value}, {flag.kind.value}: {flag.message}" for flag in flags]
+    return ["Flags the author will see:", *flag_lines]
+
+
 def _get_check_reply(change_set_id: int, flags: Sequence[StoryboardFlag]) -> str:
     """Get the reply that says a change set was saved and which flags the author will see.
 
@@ -263,11 +291,24 @@ def _get_check_reply(change_set_id: int, flags: Sequence[StoryboardFlag]) -> str
     Returns:
         The reply.
     """
-    lines = [f"Change set {change_set_id} saved."]
-    if not flags:
-        return "\n".join([*lines, "No flags."])
-    flag_lines = [f"- {flag.severity.value}, {flag.kind.value}: {flag.message}" for flag in flags]
-    return "\n".join([*lines, "Flags the author will see:", *flag_lines])
+    return "\n".join([f"Change set {change_set_id} saved.", *_get_flag_lines(flags)])
+
+
+def _get_waiting_reply(part: str, flags: Sequence[StoryboardFlag]) -> str:
+    """Get the reply that says nothing was written because a part waits for the author's answers.
+
+    Args:
+        part: The part that waits, such as "The plan" or "Module 3".
+        flags: The critical flags of the part.
+
+    Returns:
+        The reply, asking the agent to end its step with the question of each flag.
+    """
+    lines = [
+        f"Nothing was written: {part} waits for the author's answers. End your step with a structured reply that "
+        "lists the question of each critical flag in critical_questions:"
+    ]
+    return "\n".join([*lines, *(f"- {flag.message}" for flag in flags)])
 
 
 def _create_outline_in_author_time_zone(outline: CourseOutline) -> CourseOutline:
@@ -355,6 +396,41 @@ def _is_stale(change_set: StoryboardChangeSet, read: Sequence[ReadStoryboard]) -
     """
     checked = {revision["document_id"]: revision["revision"] for revision in change_set.revisions}
     return checked != {item.storyboard.document_id: item.storyboard.revision for item in read}
+
+
+async def _raise_if_stale(
+    change_set: StoryboardChangeSet, read: Sequence[ReadStoryboard], session: AsyncSession
+) -> None:
+    """Mark a change set stale and refuse when a storyboard changed since the change set was checked.
+
+    Args:
+        change_set: The change set.
+        read: The storyboards as they were just read.
+        session: The database session.
+
+    Raises:
+        ToolFailure: When any storyboard has another revision than the one the change set was checked against.
+    """
+    if _is_stale(change_set, read):
+        await set_change_set_status(change_set, ChangeSetStatus.STALE, session)
+        raise ToolFailure("The storyboards changed since the check: read them again and check a new outline.")
+
+
+def _get_applied_elsewhere_failure(change_set_id: int, course_key: str) -> ToolFailure:
+    """Get the failure that says another call applied a change set while its course was being created.
+
+    Args:
+        change_set_id: The change set's id.
+        course_key: The key of the course that was created and not recorded.
+
+    Returns:
+        The failure.
+    """
+    logger.error("Change set %s was applied by another call while course %s was built", change_set_id, course_key)
+    return ToolFailure(
+        f"Change set {change_set_id} was applied by another call, so course {course_key} "
+        "was not recorded. Tell the author."
+    )
 
 
 async def _create_course_or_raise(writer: CourseWriter, identity: CourseIdentity, title: str) -> CreatedCourse:
@@ -487,9 +563,7 @@ async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
         if outline.identity is None:
             raise ToolFailure("The change set has no course identity: check a new outline that has one.")
         read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
-        if _is_stale(change_set, read):
-            await set_change_set_status(change_set, ChangeSetStatus.STALE, session)
-            raise ToolFailure("The storyboards changed since the check: read them again and check a new outline.")
+        await _raise_if_stale(change_set, read, session)
         writer = await _get_outline_writer_or_raise(outline.writer)
         elements = get_elements_by_id([item.storyboard for item in read])
         title = get_reference_text(outline.settings.title, elements)
@@ -499,14 +573,155 @@ async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
         try:
             await create_storyboard_course(change_set, created.course_key, applied, session)
         except ChangeSetNotApplicable as error:
-            logger.error(
-                "Change set %s was applied by another call while course %s was built", change_set_id, created.course_key
-            )
-            raise ToolFailure(
-                f"Change set {change_set_id} was applied by another call, so course {created.course_key} "
-                "was not recorded. Tell the author."
-            ) from error
+            raise _get_applied_elsewhere_failure(change_set_id, created.course_key) from error
     return _create_result(created, changes, applied, [StoryboardFlag.model_validate(flag) for flag in change_set.flags])
+
+
+def _create_plan_outline_or_raise(plan: CoursePlan) -> CourseOutline:
+    """Create the outline of a plan in the time zone of the turn's author, refusing a plan that names a node.
+
+    Args:
+        plan: The course plan.
+
+    Returns:
+        The outline, with no section yet.
+
+    Raises:
+        ToolFailure: When a flag of the plan names a node, which a plan does not have.
+    """
+    try:
+        outline = create_plan_outline(plan, None)
+    except ValidationError as error:
+        logger.warning("A course plan was refused as an outline: %s", error.error_count())
+        raise ToolFailure(
+            "A plan has no nodes yet, so none of its flags may name a node: leave node_key and kept_node_key out and "
+            "cite the elements the flag is about in references."
+        ) from error
+    return _create_outline_in_author_time_zone(outline)
+
+
+def _get_plan_report_or_raise(
+    plan: CoursePlan, outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter
+) -> FidelityReport:
+    """Get the fidelity report of a plan's outline, refusing a plan with any error.
+
+    Args:
+        plan: The course plan.
+        outline: The plan's outline.
+        storyboards: The storyboards as they were just read.
+        writer: The course writer the plan is for.
+
+    Returns:
+        The report, with no error.
+
+    Raises:
+        ToolFailure: When the plan or the outline has an error; one line names each.
+    """
+    report = get_fidelity_report(outline, storyboards, writer, ChunkScope(elements=()))
+    errors = [*get_plan_errors(plan, storyboards), *report.errors]
+    if errors:
+        raise ToolFailure("\n".join(errors))
+    return report
+
+
+async def storyboard_plan_course(plan: CoursePlan) -> str:
+    """Check a course plan against the attached storyboards and save it as a change set for the author to approve.
+
+    Returns the change set's id and the flags the author will see. When the check finds errors, it returns them
+    all, one per line: fix each one and plan again. A plan with a critical flag is not saved: the reply lists the
+    questions to ask the author. A plan without the course identity is not checked: the reply asks the author for it.
+    Modules are written to the course only after the author approves.
+    """
+    if plan.identity is None:
+        return MISSING_COURSE_IDENTITY_REPLY
+    writer = await _get_outline_writer_or_raise(plan.writer)
+    async with session_scope() as session:
+        document_ids = [revision.document_id for revision in plan.storyboard_revisions]
+        await _raise_for_unused_storyboards(document_ids, session)
+        storyboards = [item.storyboard for item in await _get_storyboards_or_raise(document_ids, session)]
+        outline = _create_plan_outline_or_raise(plan)
+        report = _get_plan_report_or_raise(plan, outline, storyboards, writer)
+        critical_flags = [flag for flag in plan.flags if flag.severity == FlagSeverity.CRITICAL]
+        if critical_flags:
+            return _get_waiting_reply("The plan", critical_flags)
+        flags = [*plan.flags, *report.flags]
+        change_set = await create_planned_change_set(
+            outline,
+            create_course_chunks(plan, storyboards),
+            get_shared_part_starts(plan, storyboards),
+            flags,
+            _get_element_texts(outline, storyboards),
+            current_user_id(),
+            session,
+        )
+    saved = f"Change set {change_set.id} saved: the course settings and {len(plan.modules)} modules."
+    return "\n".join([f"{saved} Call storyboard_create_course with it.", *_get_flag_lines(flags)])
+
+
+def _get_part_text(change_set: StoryboardChangeSet, index: int, ranges: ChunkRanges, head: str) -> str:
+    """Get what the agent reads to write one part of a course: the front matter or one module.
+
+    Args:
+        change_set: The change set that holds the chunks.
+        index: The position of the chunk; 0 is the course settings and front matter.
+        ranges: The top-level elements of each chunk and of the shared parts.
+        head: The line that opens the text.
+
+    Returns:
+        The head, the list of modules, the elements of the part, the shared parts when there are any, and the call
+        that writes the part.
+    """
+    module_count = len(get_chunks(change_set)) - 1
+    if index == 0:
+        title, call = "Front matter:", "storyboard_write_course_settings"
+    else:
+        title = f"Module {index} of {module_count}:"
+        call = f"storyboard_write_module with module_number {index} and module_count {module_count}"
+    lines = [head, *get_module_list_lines(ranges), title, *get_element_listing_lines(ranges.chunks[index])]
+    if ranges.shared:
+        lines.extend(["Shared parts, to cite and never place:", *get_element_listing_lines(ranges.shared)])
+    return "\n".join([*lines, f"Call {call} next."])
+
+
+async def _create_building_course(change_set_id: int) -> str:
+    """Create the course run of a planned change set, with nothing written to it, and start building it.
+
+    The run is created staff-only and unpublished. The change set becomes building in the same commit that records
+    the course.
+
+    Args:
+        change_set_id: The id of the planned change set.
+
+    Returns:
+        The front matter of the storyboards and the call that writes the course settings.
+
+    Raises:
+        ToolFailure: When the change set cannot create a course, has no chunks, is stale or its course cannot be
+            created.
+    """
+    async with session_scope() as session:
+        change_set = await _get_proposed_change_set_or_raise(change_set_id, current_user_id(), session)
+        if not change_set.chunks:
+            raise ToolFailure(
+                f"Change set {change_set_id} was saved before courses were planned in modules: plan the course again "
+                "with storyboard_plan_course."
+            )
+        outline = CourseOutline.model_validate(change_set.outline)
+        if outline.identity is None:
+            raise ToolFailure("The change set has no course identity: plan the course again with one.")
+        read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
+        await _raise_if_stale(change_set, read, session)
+        writer = await _get_outline_writer_or_raise(outline.writer)
+        storyboards = [item.storyboard for item in read]
+        title = get_reference_text(outline.settings.title, get_elements_by_id(storyboards))
+        created = await _create_course_or_raise(writer, outline.identity, title)
+        try:
+            await create_building_course(change_set, created, session)
+        except ChangeSetNotApplicable as error:
+            raise _get_applied_elsewhere_failure(change_set_id, created.course_key) from error
+    ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, storyboards)
+    head = f"The course {created.course_key} was created, staff-only and unpublished: {created.url}"
+    return _get_part_text(change_set, 0, ranges, head)
 
 
 STORYBOARD_TOOLS = (
