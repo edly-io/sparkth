@@ -277,7 +277,8 @@ next one. It lets a bug that QA finds be fixed in the release, without the unfin
    image of that commit is published and QA has tested it. The tag reuses the `release-<version>`
    image instead of building a new one, so PROD runs the release branch's image. The run fails, and
    nothing is deployed, when that image is not built from the tagged commit. The tag deploys to
-   PROD.
+   PROD. The Claude Code skill `/sparkth-deploy-prod <version>` checks the release, pushes the tag
+   once you confirm, and follows the deploy.
 
 A bug found after a version is released is fixed on a new release branch. In this procedure,
 `<version>` is the next patch version, e.g. `0.4.1` after `0.4.0`. Follow steps 2 to 4 with that
