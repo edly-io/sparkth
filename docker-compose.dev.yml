@@ -1,17 +1,26 @@
 # Single-host dev stack: nginx reverse proxy, Sparkth app, TimescaleDB/Postgres (app +
-# analytics DBs), and Redis. See the "Dev deployment" section of README.md.
+# analytics DBs), Redis, and monitoring (Grafana, Loki, Prometheus, Alloy). See the "Dev
+# deployment" section of README.md.
 #
-# Every service loads .env and then .env.local (later entries win). .env.local is
-# mandatory and must carry the overrides listed at the top of .env,
+# The app, db, redis and grafana load .env and then .env.local (later entries win).
+# .env.local is mandatory and must carry the overrides listed at the top of .env,
 # including the in-network connection URLs (DATABASE_URL, ANALYTICS_DATABASE_URL,
 # REDIS_URL pointing at the db and redis services); compose fails to start if it
 # is missing. Migrations are not run automatically — apply them with the
 # `migrate` command documented in the README.
 
+# Docker keeps container logs without a size limit by default.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   sparkth:
     image: ghcr.io/edly-io/sparkth:${SPARKTH_TAG:-main}
     restart: unless-stopped
+    logging: *logging
     init: true
     security_opt:
       - no-new-privileges:true
@@ -42,6 +51,7 @@ services:
   nginx:
     image: docker.io/nginx:1.29-alpine
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -50,11 +60,15 @@ services:
       - ./docker/nginx/certbot/www:/var/www/certbot:ro
       - ./docker/nginx/certbot/conf:/etc/letsencrypt:ro
     depends_on:
-      - sparkth
+      sparkth:
+        condition: service_started
+        # nginx resolves the app's address once, at startup.
+        restart: true
 
   db:
     image: docker.io/timescale/timescaledb-ha:pg18
     restart: unless-stopped
+    logging: *logging
     # Postgres parallel workers use /dev/shm; Docker's 64 MB default is too
     # small under analytical load.
     shm_size: 256mb
@@ -80,6 +94,7 @@ services:
   redis:
     image: docker.io/redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     command: ["redis-server", "--appendonly", "yes"]
     env_file:
       - .env
@@ -92,7 +107,86 @@ services:
       timeout: 5s
       retries: 5
 
+  # Monitoring. Loki and Prometheus have no login, so they publish no port and sit on a
+  # network that the app is not on.
+  grafana:
+    image: docker.io/grafana/grafana:13.4.1
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    env_file:
+      - .env
+      - .env.local
+    environment:
+      GF_SERVER_ROOT_URL: "$$__env{FRONTEND_BASE_URL}/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    # Without a password Grafana would start with admin/admin on a public address.
+    entrypoint:
+      - sh
+      - -c
+      - ': "$${GF_SECURITY_ADMIN_PASSWORD:?set it in .env.local}" && exec /run.sh'
+    networks:
+      - default
+      - monitoring
+    volumes:
+      - ./docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+
+  loki:
+    image: docker.io/grafana/loki:3.7.11
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    networks:
+      - monitoring
+    volumes:
+      - ./docker/monitoring/loki.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+
+  prometheus:
+    image: docker.io/prom/prometheus:v3.17.0
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+      # Alloy pushes the metrics.
+      - --web.enable-remote-write-receiver
+    networks:
+      - monitoring
+    volumes:
+      - prometheus_data:/prometheus
+
+  alloy:
+    image: docker.io/grafana/alloy:v1.23.0
+    # The metrics' instance label. The default changes with every new container.
+    hostname: alloy
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    networks:
+      - monitoring
+    volumes:
+      - ./docker/monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+      # Access to the Docker socket is root access to the host, even when mounted read-only.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+
+networks:
+  monitoring:
+
 volumes:
   postgres_data:
   redis_data:
   pxc_data:
+  grafana_data:
+  loki_data:
+  prometheus_data:
+  alloy_data:

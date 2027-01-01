@@ -118,8 +118,9 @@ Sparkth will generate a prompt that will help Claude generate this course.
 A self-contained single-host dev deployment lives in
 [`docker-compose.dev.yml`](docker-compose.dev.yml): an nginx reverse proxy, the Sparkth
 application (with the frontend bundled), TimescaleDB/Postgres (hosting both the app and
-analytics databases), and Redis. Every service loads `.env` and then `.env.local` (later entries win);
-`.env.local` is mandatory, and compose fails to start without it.
+analytics databases), Redis, and [monitoring](#logs-and-resource-monitoring). The app, the
+databases and Grafana load `.env` and then `.env.local` (later entries win); `.env.local` is
+mandatory, and compose fails to start without it.
 
 1. Complete the "MUST change in production" checklist at the top of `.env`, placing the
    overrides in `.env.local` (git-ignored). Point the connection URLs at the bundled
@@ -169,6 +170,56 @@ forward WebSocket upgrades (the `Upgrade` and `Connection` headers over HTTP/1.1
 PXC activities need. Email is not part of the stack: point `SMTP_*` at a real
 provider such as AWS SES. Production runs the same image, published to GHCR by CI, under
 Kubernetes.
+
+### Logs and resource monitoring
+
+The stack includes Grafana, served by nginx at `/grafana/`. It shows the logs of every
+container, and the CPU, memory and disk use of the containers and the host. Loki stores the
+logs and Prometheus the metrics, both for 30 days. Alloy collects them from Docker and the
+host. Logs stay in Loki when a deploy replaces a container. The configuration is in
+[`docker/monitoring/`](docker/monitoring).
+
+To set it up on a VM:
+
+1. Check the free memory and disk. Monitoring needs about 1.5 GB of available memory and 15 GB
+   of disk, 3.5 GB of it for the images. Each monitoring container is limited to 512 MB of memory:
+
+   ```bash
+   free -h
+   df -h / /var/lib/docker
+   ```
+
+2. Create a password for Grafana's `admin` user, e.g. with `openssl rand -hex 24`. Grafana does
+   not start without one; the rest of the stack does.
+   - On a VM that GitHub Actions deploys, add it as the `ENV_GF_SECURITY_ADMIN_PASSWORD` secret of
+     the `dev` or `qa` environment, then run the deploy workflow.
+   - On any other host, set `GF_SECURITY_ADMIN_PASSWORD` in `.env.local`, then run
+     `docker compose -f docker-compose.dev.yml up -d`.
+3. Open `<FRONTEND_BASE_URL>/grafana/`, with the trailing slash, and log in as `admin`. The
+   address comes from `FRONTEND_BASE_URL`, so that must be the public address.
+4. Open **Dashboards → Sparkth** and check that every panel shows data. The metrics take about
+   two minutes to appear.
+5. Add a user for each teammate under **Administration → Users and access → Users**. The logs can
+   hold personal data, so give access only to people who need it.
+6. An alert fires when a disk is over 85% full. To be notified, set a contact point under
+   **Alerting → Contact points** and select it in the default notification policy.
+
+Grafana reads the password from the environment only on its first start. To change it later, update
+the secret and run this on the VM:
+
+```bash
+docker compose -f docker-compose.dev.yml exec grafana grafana cli admin reset-admin-password <NEW_PASSWORD>
+```
+
+`up -d` does not restart a container when only its configuration file changed. After a change in
+`docker/monitoring/`, restart the monitoring services:
+
+```bash
+docker compose -f docker-compose.dev.yml restart grafana loki alloy
+```
+
+Loki and Prometheus have no login, so no port of theirs is published and the app cannot reach
+them. Alloy reads the Docker socket, which is root access to the host; do not expose it either.
 
 ### Continuous deployment to a dev VM
 

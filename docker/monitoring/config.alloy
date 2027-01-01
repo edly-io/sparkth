@@ -1,0 +1,82 @@
+// Alloy: sends container logs to Loki, and container and host metrics to Prometheus.
+// This file was generated with LLM (Claude) assistance.
+
+// Logs
+
+discovery.docker "containers" {
+	host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.+)"
+		target_label  = "container"
+	}
+}
+
+loki.source.docker "containers" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.containers.output
+	forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}
+
+// Metrics
+
+prometheus.exporter.cadvisor "containers" {
+	// cAdvisor reads Docker's image layers through containerd.
+	containerd_host              = "/rootfs/run/containerd/containerd.sock"
+	containerd_namespace         = "moby"
+	docker_only                  = true
+	store_container_labels       = false
+	allowlisted_container_labels = ["com.docker.compose.service"]
+}
+
+prometheus.exporter.unix "host" {
+	rootfs_path = "/rootfs"
+	procfs_path = "/rootfs/proc"
+	sysfs_path  = "/rootfs/sys"
+}
+
+prometheus.scrape "metrics" {
+	targets = array.concat(
+		prometheus.exporter.cadvisor.containers.targets,
+		prometheus.exporter.unix.host.targets,
+	)
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.service.receiver]
+}
+
+prometheus.relabel "service" {
+	forward_to = [prometheus.remote_write.local.receiver]
+
+	rule {
+		source_labels = ["container_label_com_docker_compose_service"]
+		regex         = "(.+)"
+		target_label  = "service"
+	}
+
+	rule {
+		action = "labeldrop"
+		regex  = "container_label_.+"
+	}
+}
+
+prometheus.remote_write "local" {
+	endpoint {
+		url = "http://prometheus:9090/api/v1/write"
+	}
+}

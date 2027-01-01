@@ -1,0 +1,6 @@
+apiVersion: 1
+
+providers:
+  - name: sparkth
+    options:
+      path: /etc/grafana/provisioning/dashboards

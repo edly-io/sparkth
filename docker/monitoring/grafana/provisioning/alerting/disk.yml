@@ -1,0 +1,33 @@
+# Loki has no size limit, so a flood of logs can fill the disk.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: host
+    folder: Alerts
+    interval: 1m
+    rules:
+      - uid: host-disk-usage
+        title: Host disk is over 85% full
+        condition: threshold
+        for: 5m
+        data:
+          - refId: usage
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: usage
+              instant: true
+              expr: >-
+                max by (device) (100 * (1 - node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"}
+                / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs"}))
+          - refId: threshold
+            datasourceUid: __expr__
+            model:
+              refId: threshold
+              type: threshold
+              expression: usage
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+        annotations:
+          summary: "{{ $labels.device }} is {{ printf \"%.0f\" $values.usage.Value }}% full"
