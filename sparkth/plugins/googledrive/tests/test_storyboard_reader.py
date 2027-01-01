@@ -1131,6 +1131,96 @@ async def test_an_image_without_an_address_is_not_readable(connected_user: User)
     download_image.assert_not_awaited()
 
 
+def _read_spacing_of_paragraphs(
+    paragraphs: list[dict[str, Any]], named_styles: list[dict[str, Any]]
+) -> list[tuple[float | None, float | None, float | None]]:
+    """Read paragraphs of a document with ``named_styles``, and get each element's spacing above, below and line."""
+    document = _create_document(paragraphs)
+    document["tabs"][0]["documentTab"]["namedStyles"] = {"styles": named_styles}
+    elements = get_storyboard_from_google_doc(document, DOCUMENT_ID).elements
+    return [(element.space_above, element.space_below, element.line_spacing) for element in elements]
+
+
+def _create_spaced_paragraph(text: str, **paragraph_style: Any) -> dict[str, Any]:
+    """Create a paragraph of ``text`` with ``paragraph_style`` as its own paragraph style."""
+    return _create_paragraph([_create_text_part(f"{text}\n")], paragraphStyle=paragraph_style)
+
+
+_SPACED_NAMED_STYLES = [
+    {
+        "namedStyleType": "NORMAL_TEXT",
+        "paragraphStyle": {"spaceBelow": {"magnitude": 8, "unit": "PT"}, "lineSpacing": 116.25},
+    },
+    {
+        "namedStyleType": "HEADING_3",
+        "paragraphStyle": {"spaceAbove": {"magnitude": 16, "unit": "PT"}},
+    },
+]
+
+
+def test_a_paragraph_without_spacing_of_its_own_takes_the_normal_text_spacing() -> None:
+    spacing = _read_spacing_of_paragraphs([_create_spaced_paragraph("Plain")], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(None, 8, 116.25)]
+
+
+def test_a_paragraph_keeps_the_spacing_it_sets_and_inherits_the_rest() -> None:
+    paragraph = _create_spaced_paragraph(
+        "Gap",
+        namedStyleType="NORMAL_TEXT",
+        spaceAbove={"magnitude": 8, "unit": "PT"},
+        spaceBelow={"magnitude": 17, "unit": "PT"},
+    )
+
+    spacing = _read_spacing_of_paragraphs([paragraph], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(8, 17, 116.25)]
+
+
+def test_a_paragraph_sets_its_own_line_spacing() -> None:
+    paragraph = _create_spaced_paragraph("Tight", lineSpacing=100)
+
+    spacing = _read_spacing_of_paragraphs([paragraph], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(None, 8, 100)]
+
+
+def test_a_heading_takes_its_named_style_spacing_and_the_normal_text_spacing_it_is_based_on() -> None:
+    heading = _create_spaced_paragraph("Week 1", namedStyleType="HEADING_3")
+
+    spacing = _read_spacing_of_paragraphs([heading], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(16, 8, 116.25)]
+
+
+def test_a_spacing_without_a_magnitude_is_zero() -> None:
+    paragraph = _create_spaced_paragraph("Flush", spaceBelow={"unit": "PT"}, spaceAbove={"unit": "PT"})
+
+    spacing = _read_spacing_of_paragraphs([paragraph], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(0, 0, 116.25)]
+
+
+def test_a_list_item_takes_its_spacing_from_its_paragraph() -> None:
+    item = _create_paragraph(
+        [_create_text_part("Item\n")],
+        paragraphStyle={"spaceBelow": {"magnitude": 2, "unit": "PT"}},
+        bullet={"listId": "l1"},
+    )
+
+    spacing = _read_spacing_of_paragraphs([item], _SPACED_NAMED_STYLES)
+
+    assert spacing == [(None, 2, 116.25)]
+
+
+def test_a_document_with_no_named_styles_gives_no_spacing() -> None:
+    document = _create_document([_create_spaced_paragraph("Plain")])
+
+    element = get_storyboard_from_google_doc(document, DOCUMENT_ID).elements[0]
+
+    assert (element.space_above, element.space_below, element.line_spacing) == (None, None, None)
+
+
 def test_the_plugin_registers_the_google_docs_reader() -> None:
     plugin = GoogleDrivePlugin()
 

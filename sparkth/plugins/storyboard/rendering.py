@@ -282,6 +282,37 @@ def get_video_iframe_html(embed_url: str, title: str) -> str:
     )
 
 
+def _get_number_text(value: float) -> str:
+    """Get a number rounded to two decimals, without trailing zeros.
+
+    Args:
+        value: The number.
+
+    Returns:
+        The number as text, such as `8`, `8.5` or `1.16`.
+    """
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _get_style_attribute(element: StoryboardElement) -> str:
+    """Get the `style` attribute that gives an element the spacing its document sets.
+
+    Args:
+        element: The paragraph, heading or list item element.
+
+    Returns:
+        The attribute with a leading space, holding only the spacing the element has; empty when it has none.
+    """
+    declarations = []
+    if element.space_above is not None:
+        declarations.append(f"margin-top: {_get_number_text(element.space_above)}pt")
+    if element.space_below is not None:
+        declarations.append(f"margin-bottom: {_get_number_text(element.space_below)}pt")
+    if element.line_spacing is not None:
+        declarations.append(f"line-height: {_get_number_text(element.line_spacing / 100)}")
+    return f' style="{"; ".join(declarations)}"' if declarations else ""
+
+
 def _get_video_html(element: StoryboardElement) -> str:
     """Get a video link element as an embedded player, or as a paragraph holding the link.
 
@@ -312,7 +343,7 @@ def _get_heading_html(element: StoryboardElement) -> str:
     """
     level = element.level or 0
     tag = f"h{min(max(level + 1, _FIRST_HEADING_TAG), _LAST_HEADING_TAG)}"
-    return f"<{tag}>{_get_runs_html(element.runs)}</{tag}>"
+    return f"<{tag}{_get_style_attribute(element)}>{_get_runs_html(element.runs)}</{tag}>"
 
 
 def _get_list_html(items: Sequence[StoryboardElement]) -> str:
@@ -338,7 +369,7 @@ def _get_list_html(items: Sequence[StoryboardElement]) -> str:
         else:
             parts.append(f"<{tag}>")
             open_lists.append(tag)
-        parts.append(f"<li>{_get_runs_html(item.runs)}")
+        parts.append(f"<li{_get_style_attribute(item)}>{_get_runs_html(item.runs)}")
     parts.extend(f"</li></{open_lists.pop()}>" for _ in range(len(open_lists)))
     return "".join(parts)
 
@@ -391,7 +422,7 @@ def _get_paragraph_html(element: StoryboardElement) -> str:
     """
     if element.kind == ElementKind.TABLE_CELL:
         return _get_elements_html(element.children)
-    return f"<p>{_get_runs_html(element.runs)}</p>"
+    return f"<p{_get_style_attribute(element)}>{_get_runs_html(element.runs)}</p>"
 
 
 _BLOCK_HTML_GETTERS: dict[ElementKind, Callable[[StoryboardElement], str]] = {

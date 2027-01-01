@@ -467,3 +467,53 @@ def test_a_run_bold_through_its_paragraph_style_is_rendered_bold() -> None:
     paragraph = create_element("12.5", runs=runs)
 
     assert _get_html(paragraph) == "<p>This module marks the <strong>beginning of your journey</strong></p>"
+
+
+def test_a_paragraph_renders_the_spacing_it_has_as_an_inline_style() -> None:
+    paragraph = create_element("12.7", "Gap", space_above=8, space_below=17, line_spacing=116.25)
+
+    assert _get_html(paragraph) == '<p style="margin-top: 8pt; margin-bottom: 17pt; line-height: 1.16">Gap</p>'
+
+
+def test_only_the_spacing_that_is_set_is_rendered() -> None:
+    assert _get_html(create_element("12.7", "Below", space_below=8)) == '<p style="margin-bottom: 8pt">Below</p>'
+    assert _get_html(create_element("12.8", "Tight", line_spacing=100)) == '<p style="line-height: 1">Tight</p>'
+
+
+def test_a_spacing_of_zero_is_rendered() -> None:
+    assert _get_html(create_element("12.7", "Flush", space_above=0)) == '<p style="margin-top: 0pt">Flush</p>'
+
+
+def test_spacing_numbers_have_no_trailing_zeros() -> None:
+    paragraph = create_element("12.7", "x", space_above=8.5, space_below=12.0, line_spacing=115)
+
+    assert _get_html(paragraph) == '<p style="margin-top: 8.5pt; margin-bottom: 12pt; line-height: 1.15">x</p>'
+
+
+def test_an_element_without_spacing_has_no_style_attribute() -> None:
+    assert _get_html(create_element("12.7", "Plain")) == "<p>Plain</p>"
+
+
+def test_a_heading_and_a_list_item_render_their_spacing() -> None:
+    heading = create_element("12.7", "Week 1", ElementKind.HEADING, level=1, space_above=16)
+    item = create_element("12.8", "Item", ElementKind.LIST_ITEM, level=0, space_below=2)
+
+    assert (
+        _get_html(heading, item)
+        == '<h2 style="margin-top: 16pt">Week 1</h2><ul><li style="margin-bottom: 2pt">Item</li></ul>'
+    )
+
+
+def test_an_excerpt_keeps_the_spacing_of_its_paragraph() -> None:
+    paragraph = create_element("12.7", "Plants make glucose", space_below=8)
+    reference = create_reference("12.7", excerpt="glucose")
+
+    html = get_rendered_html([reference], {paragraph.id: paragraph}).html
+
+    assert html == '<p style="margin-bottom: 8pt">glucose</p>'
+
+
+def test_a_rendered_paragraph_with_spacing_is_well_formed_xml() -> None:
+    paragraph = create_element("12.7", "x", space_above=8, space_below=17, line_spacing=116.25)
+
+    ET.fromstring(f"<root>{_get_html(paragraph)}</root>")

@@ -257,6 +257,20 @@ def _get_tabs_depth_first(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return found
 
 
+class _Spacing(NamedTuple):
+    """The spacing a paragraph has, named as the fields of the element it becomes.
+
+    Attributes:
+        space_above: The space above the paragraph in points, or None when no style sets it.
+        space_below: The space below the paragraph in points, or None when no style sets it.
+        line_spacing: The line spacing as a percentage, or None when no style sets it.
+    """
+
+    space_above: float | None
+    space_below: float | None
+    line_spacing: float | None
+
+
 class _Span(NamedTuple):
     """The grid positions one table cell takes up, from its first position.
 
@@ -680,16 +694,17 @@ class _DocumentConverter:
             The element; a heading in a list keeps whether the list is numbered.
         """
         named_style = paragraph.get("paragraphStyle", {}).get("namedStyleType")
+        spacing = self._get_spacing(paragraph)._asdict()
         bullet = paragraph.get("bullet")
         level = 0 if bullet is None else bullet.get("nestingLevel", 0)
         ordered = bullet is not None and self._is_ordered(bullet.get("listId"), level)
         if named_style in _HEADING_LEVELS:
             return self._create_element(
-                ElementKind.HEADING, runs=runs, level=_HEADING_LEVELS[named_style], ordered=ordered
+                ElementKind.HEADING, runs=runs, level=_HEADING_LEVELS[named_style], ordered=ordered, **spacing
             )
         if bullet is not None:
-            return self._create_element(ElementKind.LIST_ITEM, runs=runs, level=level, ordered=ordered)
-        return self._create_element(ElementKind.PARAGRAPH, runs=runs)
+            return self._create_element(ElementKind.LIST_ITEM, runs=runs, level=level, ordered=ordered, **spacing)
+        return self._create_element(ElementKind.PARAGRAPH, runs=runs, **spacing)
 
     def _is_ordered(self, list_id: str | None, level: int) -> bool:
         """Check whether a list numbers its items at a nesting level.
@@ -706,6 +721,23 @@ class _DocumentConverter:
             return False
         return levels[level].get("glyphType") not in _UNORDERED_GLYPH_TYPES
 
+    def _get_named_style(self, paragraph: dict[str, Any], style_key: str) -> dict[str, Any]:
+        """Get the settings a paragraph's named style gives, over the normal style it is based on.
+
+        Args:
+            paragraph: The Docs API's JSON for the paragraph.
+            style_key: Which settings to get: `textStyle` or `paragraphStyle`.
+
+        Returns:
+            The settings of the normal text style, each replaced by the paragraph's named style's own.
+        """
+        styles = {
+            style.get("namedStyleType"): style.get(style_key, {})
+            for style in self._tab.get("namedStyles", {}).get("styles", [])
+        }
+        named = paragraph.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
+        return {**styles.get("NORMAL_TEXT", {}), **styles.get(named, {})}
+
     def _is_style_bold(self, paragraph: dict[str, Any]) -> bool:
         """Check whether a paragraph's named style makes its text bold, through the normal style it is based on too.
 
@@ -715,13 +747,24 @@ class _DocumentConverter:
         Returns:
             True when the paragraph's named style, or the normal text style under it, is bold.
         """
-        styles = {
-            style.get("namedStyleType"): style.get("textStyle", {})
-            for style in self._tab.get("namedStyles", {}).get("styles", [])
-        }
-        named = paragraph.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
-        inherited = {**styles.get("NORMAL_TEXT", {}), **styles.get(named, {})}
-        return bool(inherited.get("bold", False))
+        return bool(self._get_named_style(paragraph, "textStyle").get("bold", False))
+
+    def _get_spacing(self, paragraph: dict[str, Any]) -> _Spacing:
+        """Get the spacing of a paragraph: its own, else its named style's, else the normal text style's.
+
+        Args:
+            paragraph: The Docs API's JSON for the paragraph.
+
+        Returns:
+            The spacing above, below and between lines; a part no style sets is None, and a space with no magnitude
+            is 0.
+        """
+        settings = {**self._get_named_style(paragraph, "paragraphStyle"), **paragraph.get("paragraphStyle", {})}
+        return _Spacing(
+            _get_space_or_none(settings.get("spaceAbove")),
+            _get_space_or_none(settings.get("spaceBelow")),
+            settings.get("lineSpacing"),
+        )
 
     def _read_paragraph_part(
         self,
@@ -854,6 +897,21 @@ class _DocumentConverter:
         runs.append(number)
         footnote = self._tab.get("footnotes", {}).get(reference.get("footnoteId"), {})
         pending.append(lambda: _prefix_first_runs(self._convert_blocks(footnote.get("content", [])), number))
+
+
+def _get_space_or_none(dimension: dict[str, Any] | None) -> float | None:
+    """Get the points a Docs API dimension holds.
+
+    Args:
+        dimension: The Docs API's JSON for the space, or None when no style sets it.
+
+    Returns:
+        The magnitude in points, 0 when the dimension has none, or None when there is no dimension.
+    """
+    if dimension is None:
+        return None
+    magnitude: float = dimension.get("magnitude", 0)
+    return magnitude
 
 
 def _get_kind(node: dict[str, Any]) -> str:

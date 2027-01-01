@@ -668,6 +668,32 @@ async def test_whitespace_that_studio_collapses_is_not_a_difference(studio: Fake
     assert applied[3].status == AppliedChangeStatus.APPLIED
 
 
+async def test_a_style_attribute_studio_reformats_is_not_a_difference(studio: FakeStudio) -> None:
+    sent = '<p style="margin-top: 8pt; margin-bottom: 17pt; line-height: 1.16">a</p>'
+    studio.edit_read = lambda data: data.replace(
+        'style="margin-top: 8pt; margin-bottom: 17pt; line-height: 1.16"',
+        "style='MARGIN-TOP:8pt;margin-bottom : 17pt;line-height:1.16;'",
+    )
+    changes = [*create_unit_changes(), create_change(CourseNodeKind.TEXT, "t1", "u1", html=sent)]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.APPLIED
+
+
+async def test_a_style_value_studio_changed_is_a_difference(studio: FakeStudio) -> None:
+    studio.edit_read = lambda data: data.replace("margin-top: 8pt", "margin-top: 9pt")
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html='<p style="margin-top: 8pt; margin-bottom: 17pt">a</p>'),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.DIFFERS
+    assert applied[3].message == "Studio changed the html"
+
+
 async def test_a_problem_studio_changed_is_reported_as_differs(studio: FakeStudio) -> None:
     studio.edit_read = lambda data: data.replace("Light", "Lamp")
     changes = [

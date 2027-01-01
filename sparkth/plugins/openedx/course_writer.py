@@ -551,9 +551,25 @@ def _get_collapsed_text(text: str) -> str:
     return " ".join(text.split())
 
 
+# A `style` attribute with its quotes, in html Studio stores.
+_STYLE_ATTRIBUTE = re.compile(r"""style\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+
+
+def _get_canonical_style(match: re.Match[str]) -> str:
+    """Get a `style` attribute with one form for its declarations: lowercase names, `name: value`, joined by `; `."""
+    declarations = (declaration.partition(":") for declaration in (match.group(1) or match.group(2)).split(";"))
+    canonical = "; ".join(f"{name.strip().lower()}: {value.strip()}" for name, _, value in declarations if name.strip())
+    return f'style="{canonical}"'
+
+
+def _get_canonical_html(html: str) -> str:
+    """Get html with whitespace collapsed and each `style` attribute in one form, whichever way Studio writes it."""
+    return _get_collapsed_text(_STYLE_ATTRIBUTE.sub(_get_canonical_style, html))
+
+
 def _is_same_html(sent: str, stored: str, course_key: str) -> bool:
-    """Report whether Studio holds the html that was sent, apart from whitespace and the form of file urls."""
-    return _get_collapsed_text(sent) == _get_collapsed_text(get_portable_data(stored, course_key))
+    """Report whether Studio holds the html that was sent, apart from whitespace, style formatting and file urls."""
+    return _get_canonical_html(sent) == _get_canonical_html(get_portable_data(stored, course_key))
 
 
 def _is_same_problem(sent: str, stored: str, course_key: str) -> bool:

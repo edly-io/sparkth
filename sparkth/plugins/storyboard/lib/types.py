@@ -58,6 +58,10 @@ class StoryboardElement:
         column_span: How many columns a table cell covers.
         url: A video link's target, or an image's address, which can stop working soon after the read.
         alt_text: An image's description.
+        space_above: The space above a paragraph, heading or list item in points, or None when the document sets none.
+        space_below: The space below a paragraph, heading or list item in points, or None when the document sets none.
+        line_spacing: The line spacing of a paragraph, heading or list item as a percentage (100 is single spacing), or
+            None when the document sets none.
     """
 
     id: str
@@ -72,6 +76,9 @@ class StoryboardElement:
     column_span: int = 1
     url: str | None = None
     alt_text: str | None = None
+    space_above: float | None = None
+    space_below: float | None = None
+    line_spacing: float | None = None
 
     @property
     def text(self) -> str:
